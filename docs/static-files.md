@@ -1,0 +1,70 @@
+# Static files
+
+Use `serveStatic()` to serve a directory from an application. The CLI offers the same options for a standalone site.
+
+```ts
+import { HttpApplication } from "httpd-typescript";
+import { serveStatic } from "httpd-typescript/static";
+
+const app = new HttpApplication();
+app.use(serveStatic("./public"));
+await app.listen({ host: "127.0.0.1", port: 8080 });
+```
+
+## Options
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `indexFile` | `"index.html"` | File served for a directory request |
+| `maxAgeSeconds` | `0` | Freshness period for static responses |
+| `cacheControl` | `"public, max-age=0, must-revalidate"` | Complete cache policy |
+| `etagMode` | `"sha256"` | Strong SHA-256 or weak metadata validators |
+| `cacheStrongEtags` | `false` | Reuse recent SHA-256 digests in a bounded per-middleware cache |
+| `dotfiles` | `"ignore"` | Choose whether to serve dotfiles |
+| `precompressed` | `true` | Negotiate adjacent Brotli and gzip files |
+| `directoryListing` | `false` | Show a browser index for folders without an index file |
+
+Set cache behavior per directory:
+
+```ts
+app.use(serveStatic("./private", {
+  cacheControl: "private, no-store",
+  directoryListing: true,
+}));
+```
+
+Set `precompressed: false` to serve original files directly.
+
+## Compression, validators, and ranges
+
+With `precompressed: true`, httpd negotiates adjacent `.br` and `.gz` files when the client accepts those encodings. The original file determines the content type. Validators and byte ranges use the selected representation. Single byte ranges are supported.
+
+SHA-256 ETags are the default. They provide strong validators and support range resumption through `If-Range`. For recently unchanged files, set `cacheStrongEtags: true` to reuse digests from a 256-entry cache per middleware instance. This works well when publishing assets through atomic file replacement. Strong ETags verify the opened file snapshot before each streamed chunk.
+
+Set `etagMode: "weak"` for validators based on file identity, size, and nanosecond timestamps. This mode creates validators without reading file contents. `ETagMode` is exported from `httpd-typescript` and `httpd-typescript/static`.
+
+For GET and HEAD, static files evaluate `If-Match` and `If-Unmodified-Since` before `If-None-Match` and `If-Modified-Since`. Responses to `412 Precondition Failed` and `416 Range Not Satisfiable` use `Cache-Control: no-store`. The default cache policy is `public, max-age=0, must-revalidate`; use `maxAgeSeconds` or `cacheControl` to choose another policy.
+
+Publish updated files with atomic replacement. In-flight responses then finish with the file version they opened, while new responses read the replacement.
+
+## CLI options
+
+Serve a directory:
+
+```sh
+npx httpd --root ./public --list-directories
+```
+
+Select weak validators:
+
+```sh
+npx httpd --root ./public --etag-mode weak
+```
+
+Reuse SHA-256 digests for atomically updated files:
+
+```sh
+npx httpd --root ./public --cache-strong-etags
+```
+
+When using `--config`, `--etag-mode` sets the default for static sites. Each site can override it with `etagMode`; `cacheStrongEtags` works the same way for digest caching. A site using `etagMode: "weak"` uses metadata validators.

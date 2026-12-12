@@ -1,0 +1,72 @@
+{
+  "name": "httpd-typescript",
+  "version": "0.1.0",
+  "description": "A TypeScript HTTP server for Node.js with static file serving, reverse proxying, and virtual hosts.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/httpd-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/httpd-typescript#readme",
+  "keywords": [
+    "http",
+    "http-server",
+    "daemon",
+    "typescript",
+    "nodejs",
+    "middleware",
+    "static-files",
+    "reverse-proxy",
+    "virtual-hosts",
+    "http2",
+    "brotli",
+    "gzip"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "files": [
+    "dist",
+    "src",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "bin": {
+    "httpd": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./static": {
+      "types": "./dist/static.d.ts",
+      "import": "./dist/static.js"
+    },
+    "./proxy": {
+      "types": "./dist/proxy.d.ts",
+      "import": "./dist/proxy.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/set-bin-mode.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test",
+    "coverage": "npm run build && node --experimental-test-coverage --test",
+    "clean": "node -e \"import('node:fs').then(({rmSync}) => rmSync('dist', {recursive: true, force: true}))\"",
+    "prepack": "npm run clean && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@types/node": ">=22.20.8"
+  }
+}

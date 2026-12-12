@@ -1,0 +1,104 @@
+# httpd-typescript
+
+A typed HTTP server for Node.js. Build routes, serve static files, proxy requests to upstream services, and run virtual hosts from one small API.
+
+## Requirements
+
+- Node.js 22 or newer. Use an Active or Maintenance LTS release for production.
+- The package uses ESM.
+- TypeScript projects need `@types/node` 22.20.8 or newer. npm 7 and later installs the declared peer dependency automatically.
+
+For TypeScript with `NodeNext`, set `"type": "module"` in your `package.json` and use `"module": "NodeNext"` with `"moduleResolution": "NodeNext"`.
+
+## Install
+
+```sh
+npm install httpd-typescript
+```
+
+## Create a server
+
+```ts
+import { HttpApplication } from "httpd-typescript";
+
+const app = new HttpApplication();
+
+app.get("/health", (context) => {
+  context.json({ status: "ok" });
+});
+
+app.get("/users/:userId", (context) => {
+  context.json({
+    userId: context.params.userId,
+    filter: context.url.searchParams.get("filter"),
+  });
+});
+
+await app.listen({ host: "127.0.0.1", port: 8080 });
+```
+
+Route parameters are inferred from literal paths. Request contexts include typed parameters, query strings, body readers, and response helpers.
+
+## Serve a directory
+
+```sh
+npx httpd --root ./public --host 127.0.0.1 --port 8080
+```
+
+The CLI serves the current directory on port 8080 by default. Add `--list-directories` to show a browser index for folders without an `index.html` file. Use `npx httpd --help` to see every option.
+
+## Proxy requests
+
+Forward requests to an HTTP or HTTPS service:
+
+```sh
+npx httpd --proxy https://api.example.com --port 8080
+```
+
+To serve local files and forward remaining requests, combine `--root` and `--proxy`:
+
+```sh
+npx httpd --root ./public --proxy https://api.example.com --port 8080
+```
+
+## Run virtual hosts
+
+Use a JSON configuration to select a document root or upstream by host name:
+
+```json
+{
+  "listen": { "host": "0.0.0.0", "port": 8080 },
+  "default": { "root": "./public" },
+  "hosts": {
+    "example.com": { "root": "./sites/example" },
+    "*.api.example.com": { "proxy": "http://127.0.0.1:3000" }
+  }
+}
+```
+
+Start the configuration with `npx httpd --config ./httpd.json`. See the [virtual hosts guide](docs/virtual-hosts.md) for TLS and host matching.
+
+## Features
+
+- Typed routes, request contexts, and middleware
+- Static files with compression sidecars, ETags, conditional requests, byte ranges, and cache controls
+- Streaming reverse proxy with forwarded headers and reusable upstream connections
+- Virtual hosts with per-site roots, proxies, and TLS certificates
+- HTTPS, mutual TLS, and HTTP/2 with HTTP/1.1 fallback
+- Graceful listener shutdown and request-completion hooks
+
+## Guides
+
+- [Routes and server lifecycle](docs/routes-and-lifecycle.md)
+- [Static files](docs/static-files.md)
+- [Reverse proxy](docs/reverse-proxy.md)
+- [Virtual hosts and TLS](docs/virtual-hosts.md)
+
+## Build from source
+
+```sh
+npm ci
+npm run build
+npm run typecheck
+npm test
+```
