@@ -19,7 +19,7 @@ await app.listen({ host: "127.0.0.1", port: 8080 });
 | `maxAgeSeconds` | `0` | Freshness period for static responses |
 | `cacheControl` | `"public, max-age=0, must-revalidate"` | Complete cache policy |
 | `etagMode` | `"sha256"` | Strong SHA-256 or weak metadata validators |
-| `cacheStrongEtags` | `false` | Reuse recent SHA-256 digests in a bounded per-middleware cache |
+| `cacheStrongEtags` | `true` for SHA-256 | Reuse recent SHA-256 digests in a bounded per-middleware cache |
 | `dotfiles` | `"ignore"` | Choose whether to serve dotfiles |
 | `precompressed` | `true` | Negotiate adjacent Brotli and gzip files |
 | `directoryListing` | `false` | Show a browser index for folders without an index file |
@@ -39,7 +39,7 @@ Set `precompressed: false` to serve original files directly.
 
 With `precompressed: true`, httpd negotiates adjacent `.br` and `.gz` files when the client accepts those encodings. The original file determines the content type. Validators and byte ranges use the selected representation. Single byte ranges are supported.
 
-SHA-256 ETags are the default. They provide strong validators and support range resumption through `If-Range`. For recently unchanged files, set `cacheStrongEtags: true` to reuse digests from a 256-entry cache per middleware instance. This works well when publishing assets through atomic file replacement. Strong ETags verify the opened file snapshot before each streamed chunk.
+SHA-256 ETags are the default. They provide strong validators and support range resumption through `If-Range`. Recently unchanged files reuse digests from a 256-entry cache per middleware instance. Set `cacheStrongEtags: false` to recompute each digest. Atomic file replacement works well with this cache. Strong ETags verify the opened file snapshot before each streamed chunk.
 
 Set `etagMode: "weak"` for validators based on file identity, size, and nanosecond timestamps. This mode creates validators without reading file contents. `ETagMode` is exported from `httpd-typescript` and `httpd-typescript/static`.
 
@@ -64,7 +64,7 @@ npx httpd --root ./public --etag-mode weak
 Reuse SHA-256 digests for atomically updated files:
 
 ```sh
-npx httpd --root ./public --cache-strong-etags
+npx httpd --root ./public --no-cache-strong-etags
 ```
 
 When using `--config`, `--etag-mode` sets the default for static sites. Each site can override it with `etagMode`; `cacheStrongEtags` works the same way for digest caching. A site using `etagMode: "weak"` uses metadata validators.

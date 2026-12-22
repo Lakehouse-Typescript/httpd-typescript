@@ -2,6 +2,9 @@
 
 A typed HTTP server for Node.js. Build routes, serve static files, proxy requests to upstream services, and run virtual hosts from one small API.
 
+[Quick start](#create-a-server) · [Guides](#guides) · [Development](#build-from-source) · [License](LICENSE)
+
+
 ## Requirements
 
 - Node.js 22 or newer. Use an Active or Maintenance LTS release for production.
