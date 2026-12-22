@@ -19,7 +19,7 @@ type CliOptions = Readonly<{
   directoryListing: boolean;
   etagMode: ETagMode;
   etagModeSpecified: boolean;
-  cacheStrongEtags: boolean;
+  cacheStrongEtags?: boolean;
   http2: boolean;
   tlsKey?: string;
   tlsCert?: string;
@@ -38,7 +38,8 @@ Options:
   --proxy <url>       Forward requests to an HTTP or HTTPS upstream
   --list-directories  List files for directories without an index file
   --etag-mode <mode>  Static ETags: sha256 or weak (default: sha256)
-  --cache-strong-etags Reuse digests in SHA-256 mode for atomically updated files
+  --cache-strong-etags Reuse digests in SHA-256 mode (default)
+  --no-cache-strong-etags Recompute SHA-256 digests for each request
   --host <address>    Bind address (default: 127.0.0.1; overrides --config)
   --port <number>     Port from 0 to 65535 (default: 8080; overrides --config)
   --tls-key <file>    TLS private key in PEM format
@@ -96,7 +97,7 @@ export async function runCli(args: readonly string[]): Promise<void> {
     : await loadVirtualHostConfiguration(options.config, {
       directoryListing: options.directoryListing,
       etagMode: options.etagMode,
-      cacheStrongEtags: options.cacheStrongEtags,
+      ...(options.cacheStrongEtags === undefined ? {} : { cacheStrongEtags: options.cacheStrongEtags }),
       ...(clientCa === undefined ? {} : { clientCa }),
     });
   if (configuration?.sniCallback !== undefined && (options.tlsKey === undefined || options.tlsCert === undefined)) {
@@ -137,7 +138,7 @@ export async function runCli(args: readonly string[]): Promise<void> {
     app.use(serveStatic(root, {
       directoryListing: options.directoryListing,
       etagMode: options.etagMode,
-      cacheStrongEtags: options.cacheStrongEtags,
+      ...(options.cacheStrongEtags === undefined ? {} : { cacheStrongEtags: options.cacheStrongEtags }),
     }));
   }
   if (configuration === undefined && options.proxy !== undefined) {
@@ -214,7 +215,7 @@ function parseArguments(args: readonly string[]): CliOptions {
   let directoryListing = false;
   let etagMode: ETagMode = "sha256";
   let etagModeSpecified = false;
-  let cacheStrongEtags = false;
+  let cacheStrongEtags: boolean | undefined;
   let http2 = false;
   let tlsKey: string | undefined;
   let tlsCert: string | undefined;
@@ -237,6 +238,10 @@ function parseArguments(args: readonly string[]): CliOptions {
     }
     if (argument === "--cache-strong-etags") {
       cacheStrongEtags = true;
+      continue;
+    }
+    if (argument === "--no-cache-strong-etags") {
+      cacheStrongEtags = false;
       continue;
     }
     if (argument !== undefined && VALUE_OPTIONS.has(argument)) {
@@ -305,7 +310,7 @@ function parseArguments(args: readonly string[]): CliOptions {
     directoryListing,
     etagMode,
     etagModeSpecified,
-    cacheStrongEtags,
+    ...(cacheStrongEtags === undefined ? {} : { cacheStrongEtags }),
     ...(config === undefined ? {} : { config }),
     ...(root === undefined ? {} : { root }),
     ...(proxy === undefined ? {} : { proxy }),

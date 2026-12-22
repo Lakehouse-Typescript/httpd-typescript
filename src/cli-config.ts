@@ -96,7 +96,7 @@ export async function loadVirtualHostConfiguration(
       baseDirectory,
       options.directoryListing ?? false,
       options.etagMode ?? "sha256",
-      options.cacheStrongEtags ?? false,
+      options.cacheStrongEtags ?? true,
       options.clientCa,
     );
   const hostDefinitions = document.hosts === undefined
@@ -112,7 +112,7 @@ export async function loadVirtualHostConfiguration(
       baseDirectory,
       options.directoryListing ?? false,
       options.etagMode ?? "sha256",
-      options.cacheStrongEtags ?? false,
+      options.cacheStrongEtags ?? true,
       options.clientCa,
     );
     if (pattern.startsWith("*.")) {

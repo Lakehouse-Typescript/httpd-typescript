@@ -1,8 +1,28 @@
 import assert from "node:assert/strict";
+import { Agent } from "node:http";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import { HttpApplication, HttpError } from "../dist/index.js";
 import { closeApp, listen, rawRequest, request, text } from "./helpers.mjs";
+
+test("streams unbounded responses on a reusable connection", async (t) => {
+  const app = new HttpApplication();
+  closeApp(t, app);
+  const sockets = new Set();
+  app.get("/stream", async (context) => {
+    sockets.add(context.request.socket);
+    await context.sendStream(Readable.from(["first", "second"]));
+  });
+  const server = await listen(app);
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => agent.destroy());
+  for (let index = 0; index < 2; index += 1) {
+    const response = await request(server.address().port, { path: "/stream", agent });
+    assert.equal(response.headers["transfer-encoding"], "chunked");
+    assert.equal(text(response), "firstsecond");
+  }
+  assert.equal(sockets.size, 1);
+});
 
 test("route parameters, wildcards, middleware, and response helpers work together", async (t) => {
   const app = new HttpApplication();

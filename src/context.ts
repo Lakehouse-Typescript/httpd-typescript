@@ -259,8 +259,8 @@ export class HttpContext<Params = Record<string, string>> {
       return;
     }
     if (!this.response.headersSent) {
-      this.response.removeHeader("transfer-encoding");
       if (this.response.hasHeader("content-length")) {
+        this.response.removeHeader("transfer-encoding");
         this.response.removeHeader("trailer");
       }
     }

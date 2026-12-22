@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createServer, request as createClientRequest } from "node:http";
+import { Agent, createServer, request as createClientRequest } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { createServer as createHttpsServer } from "node:https";
 import { readFile } from "node:fs/promises";
@@ -27,6 +27,26 @@ async function startProxy(t, target, options = {}, setup) {
   const server = await listen(app);
   return { app, port: server.address().port };
 }
+
+test("keeps streamed proxy responses reusable and stays within the target path", async (t) => {
+  const received = [];
+  const upstream = await startUpstream(t, (req, res) => {
+    received.push(req.url);
+    res.write("first");
+    res.end("second");
+  });
+  const { port } = await startProxy(t, `${upstream.url}/prefix`);
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => agent.destroy());
+  for (let index = 0; index < 2; index += 1) {
+    const response = await request(port, { path: "/items?q=1", agent });
+    assert.equal(response.headers["transfer-encoding"], "chunked");
+    assert.equal(text(response), "firstsecond");
+  }
+  const outside = await request(port, { path: "/../other", agent });
+  assert.equal(outside.status, 400);
+  assert.deepEqual(received, ["/prefix/items?q=1", "/prefix/items?q=1"]);
+});
 
 test("proxy forwards paths, request bodies, and sanitized forwarding headers", async (t) => {
   let captured;

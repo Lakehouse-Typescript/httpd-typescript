@@ -735,6 +735,39 @@ test("strong ETag generation reports a file that shrinks while hashing", async (
   assert.equal(response.headers["cache-control"], "no-store");
 });
 
+test("strong ETags reuse unchanged files and refresh after replacement", async (t) => {
+  const root = await makeRoot(t);
+  const path = join(root, "cached.txt");
+  await writeFile(path, "first");
+  const handle = await openFileHandle(path, "r");
+  const prototype = Object.getPrototypeOf(handle);
+  await handle.close();
+  const read = prototype.read;
+  const reads = t.mock.method(prototype, "read", function (...args) {
+    return read.apply(this, args);
+  });
+  const { port } = await startStatic(t, root, { etagMode: "sha256" });
+  const first = await request(port, { path: "/cached.txt", method: "HEAD" });
+  const count = reads.mock.callCount();
+  assert.ok(count > 0);
+  const second = await request(port, { path: "/cached.txt", method: "HEAD" });
+  assert.equal(second.headers.etag, first.headers.etag);
+  assert.equal(reads.mock.callCount(), count);
+  await writeFile(join(root, "replacement.txt"), "other");
+  const { rename } = await import("node:fs/promises");
+  await rename(join(root, "replacement.txt"), path);
+  const replaced = await request(port, { path: "/cached.txt", method: "HEAD" });
+  assert.notEqual(replaced.headers.etag, first.headers.etag);
+  assert.ok(reads.mock.callCount() > count);
+
+  const uncached = await startStatic(t, root, { etagMode: "sha256", cacheStrongEtags: false });
+  const before = reads.mock.callCount();
+  await request(uncached.port, { path: "/cached.txt", method: "HEAD" });
+  const after = reads.mock.callCount();
+  await request(uncached.port, { path: "/cached.txt", method: "HEAD" });
+  assert.ok(after > before && reads.mock.callCount() > after);
+});
+
 test("empty static files and precompressed sidecar fallback are handled", async (t) => {
   const root = await makeRoot(t);
   await writeFile(join(root, "empty.txt"), "");

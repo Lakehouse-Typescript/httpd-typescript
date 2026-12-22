@@ -77,7 +77,7 @@ export function serveStatic(rootDirectory: string, options: StaticOptions = {}):
   const maxAgeSeconds = options.maxAgeSeconds === undefined ? 0 : options.maxAgeSeconds;
   const cacheControl = options.cacheControl;
   const etagMode = options.etagMode === undefined ? "sha256" : options.etagMode;
-  const cacheStrongEtags = options.cacheStrongEtags === undefined ? false : options.cacheStrongEtags;
+  const cacheStrongEtags = options.cacheStrongEtags === undefined ? etagMode === "sha256" : options.cacheStrongEtags;
   const dotfiles = options.dotfiles === undefined ? "ignore" : options.dotfiles;
   const precompressed = options.precompressed === undefined ? true : options.precompressed;
   const directoryListing = options.directoryListing === undefined ? false : options.directoryListing;

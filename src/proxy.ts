@@ -116,7 +116,7 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
       headers,
       path: context.isOptionsStar || isAbsoluteFormOptionsStar(context)
         ? "*"
-        : `${basePath}${getRequestPathAndSearch(context)}`,
+        : proxyRequestPath(basePath, getRequestPathAndSearch(context)),
     };
     const upstreamRequest = upstreamUrl.protocol === "https:"
       ? httpsRequest(upstreamUrl, upstreamRequestOptions)
@@ -457,6 +457,15 @@ function getRequestPathAndSearch(context: HttpContext): string {
     return `${absoluteTarget[1] ?? "/"}${absoluteTarget[2] ?? ""}`;
   }
   return `${context.url.pathname}${context.url.search}`;
+}
+
+function proxyRequestPath(basePath: string, requestPath: string): string {
+  if (basePath === "") return requestPath;
+  const url = new URL(`http://proxy.invalid${basePath}${requestPath}`);
+  if (url.pathname !== basePath && !url.pathname.startsWith(`${basePath}/`)) {
+    throw new HttpError(400, "Request path is outside the proxy target", { exposeMessage: true });
+  }
+  return `${url.pathname}${url.search}`;
 }
 
 function isAbortError(error: unknown): boolean {

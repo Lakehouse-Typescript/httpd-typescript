@@ -41,6 +41,10 @@
     "httpd": "dist/cli.js"
   },
   "exports": {
+    "./errors": {
+      "types": "./dist/error-catalog.d.ts",
+      "default": "./dist/error-catalog.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -55,6 +59,8 @@
     }
   },
   "scripts": {
+    "lint": "npm run lint:errors",
+    "lint:errors": "node scripts/check-error-contracts.mjs",
     "build": "tsc -p tsconfig.json && node scripts/set-bin-mode.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test",
@@ -63,6 +69,7 @@
     "prepack": "npm run clean && npm run build"
   },
   "devDependencies": {
+    "@babel/parser": ">=7.29.21",
     "@types/node": "^22.20.8",
     "typescript": "^7.0.2"
   },
