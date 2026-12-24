@@ -61,7 +61,7 @@ Select weak validators:
 npx httpd --root ./public --etag-mode weak
 ```
 
-Reuse SHA-256 digests for atomically updated files:
+Recompute SHA-256 digests for each request:
 
 ```sh
 npx httpd --root ./public --no-cache-strong-etags

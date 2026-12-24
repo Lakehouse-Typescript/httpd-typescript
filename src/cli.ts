@@ -47,6 +47,7 @@ Options:
   --tls-client-ca <file> Client CA bundle (selects trusted issuers)
   --request-client-cert Require a trusted client certificate
   --http2             Enable HTTP/2 with HTTP/1.1 fallback (requires TLS)
+  -v, --version       Show the package version
   -h, --help          Show this help
 `;
 const VALUE_OPTIONS = new Set([
@@ -68,11 +69,14 @@ const FILE_PATH_OPTIONS = new Set([
   "--tls-client-ca",
 ]);
 
-function hasHelpOption(args: readonly string[]): boolean {
+function getInformationOption(args: readonly string[]): "help" | "version" | undefined {
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--help" || argument === "-h") {
-      return true;
+      return "help";
+    }
+    if (argument === "--version" || argument === "-v") {
+      return "version";
     }
     if (argument !== undefined && VALUE_OPTIONS.has(argument)) {
       const value = args[index + 1];
@@ -81,12 +85,18 @@ function hasHelpOption(args: readonly string[]): boolean {
       }
     }
   }
-  return false;
+  return undefined;
 }
 
 export async function runCli(args: readonly string[]): Promise<void> {
-  if (hasHelpOption(args)) {
+  const informationOption = getInformationOption(args);
+  if (informationOption === "help") {
     process.stdout.write(HELP);
+    return;
+  }
+  if (informationOption === "version") {
+    const metadata = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    process.stdout.write(`${metadata.version}\n`);
     return;
   }
   const options = parseArguments(args);

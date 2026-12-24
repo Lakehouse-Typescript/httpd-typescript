@@ -768,6 +768,24 @@ test("strong ETags reuse unchanged files and refresh after replacement", async (
   assert.ok(after > before && reads.mock.callCount() > after);
 });
 
+test("strong ETags and ranges stay correct across large streamed files", async (t) => {
+  const root = await makeRoot(t);
+  const contents = Buffer.alloc(700_000);
+  for (let index = 0; index < contents.length; index += 1) contents[index] = index % 251;
+  await writeFile(join(root, "large.bin"), contents);
+  const { port } = await startStatic(t, root, { etagMode: "sha256" });
+  const full = await request(port, { path: "/large.bin" });
+  const tag = `"sha256-${createHash("sha256").update(contents).digest("hex")}"`;
+  assert.equal(full.headers.etag, tag);
+  assert.deepEqual(full.body, contents);
+  const partial = await request(port, {
+    path: "/large.bin",
+    headers: { range: "bytes=250000-520000", "if-range": tag },
+  });
+  assert.equal(partial.status, 206);
+  assert.deepEqual(partial.body, contents.subarray(250000, 520001));
+});
+
 test("empty static files and precompressed sidecar fallback are handled", async (t) => {
   const root = await makeRoot(t);
   await writeFile(join(root, "empty.txt"), "");

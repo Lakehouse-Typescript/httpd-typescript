@@ -1,3 +1,4 @@
+import { logHttpError } from "./error-log.js";
 import { Buffer } from "node:buffer";
 import { PassThrough, Transform } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
@@ -90,7 +91,7 @@ export class HttpContext<Params = Record<string, string>> {
     signal: AbortSignal,
     isOptionsStar = false,
     serverMethods: readonly string[] = [],
-    reportError: (error: Error) => void = (error) => console.error("[httpd]", error),
+    reportError: (error: Error) => void = (error) => logHttpError("request failed", error),
   ) {
     this.request = request;
     this.response = response;

@@ -5,6 +5,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { readFile } from "node:fs/promises";
 import { once } from "node:events";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { HttpApplication, HttpError, proxyTo } from "../dist/index.js";
 import { closeApp, h2Request, listen, openHttp2, rawRequest, request, text } from "./helpers.mjs";
 
@@ -45,7 +46,11 @@ test("keeps streamed proxy responses reusable and stays within the target path",
   }
   const outside = await request(port, { path: "/../other", agent });
   assert.equal(outside.status, 400);
-  assert.deepEqual(received, ["/prefix/items?q=1", "/prefix/items?q=1"]);
+  const encodedOutside = await request(port, { path: "/%2e%2e/other", agent });
+  assert.equal(encodedOutside.status, 400);
+  const normalized = await request(port, { path: "/items/../other?q=2", agent });
+  assert.equal(normalized.status, 200);
+  assert.deepEqual(received, ["/prefix/items?q=1", "/prefix/items?q=1", "/prefix/other?q=2"]);
 });
 
 test("proxy forwards paths, request bodies, and sanitized forwarding headers", async (t) => {
@@ -95,6 +100,109 @@ test("proxy forwards paths, request bodies, and sanitized forwarding headers", a
   assert.equal(captured.headers["x-forwarded-host"], `127.0.0.1:${port}`);
   assert.equal(captured.headers["x-forwarded-proto"], "http");
   assert.match(captured.headers.via, /1\.0 client, 1\.1 edge/);
+});
+
+test("proxy frames streamed request bodies for every method", async (t) => {
+  const received = [];
+  const upstream = await startUpstream(t, (req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on("end", () => {
+      received.push({
+        method: req.method,
+        body: Buffer.concat(chunks).toString(),
+        transferEncoding: req.headers["transfer-encoding"],
+        contentLength: req.headers["content-length"],
+      });
+      res.end("ok");
+    });
+  });
+  const { port } = await startProxy(t, upstream.url);
+
+  for (const method of ["GET", "HEAD", "DELETE", "OPTIONS", "POST"]) {
+    const response = await request(port, {
+      method,
+      headers: { "transfer-encoding": "chunked" },
+      body: "streamed body",
+    });
+    assert.equal(response.status, 200);
+  }
+  const nominatedLength = await request(port, {
+    method: "GET",
+    headers: { connection: "content-length", "content-length": "4" },
+    body: "body",
+  });
+  assert.equal(nominatedLength.status, 200);
+  assert.deepEqual(received, [
+    ...["GET", "HEAD", "DELETE", "OPTIONS", "POST"].map((method) => ({
+      method, body: "streamed body", transferEncoding: "chunked", contentLength: undefined,
+    })),
+    { method: "GET", body: "body", transferEncoding: "chunked", contentLength: undefined },
+  ]);
+});
+
+test("proxy rejects unsupported request transfer codings", async (t) => {
+  let forwarded = false;
+  const upstream = await startUpstream(t, (_req, res) => {
+    forwarded = true;
+    res.end();
+  });
+  const { port } = await startProxy(t, upstream.url);
+  const response = await request(port, {
+    method: "POST",
+    headers: { "transfer-encoding": "gzip, chunked" },
+    body: gzipSync("body"),
+  });
+  assert.equal(response.status, 501);
+  assert.equal(forwarded, false);
+});
+
+test("HTTP/2 request bodies retain valid upstream framing", async (t) => {
+  const received = [];
+  const upstream = await startUpstream(t, (req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on("end", () => {
+      received.push({
+        body: Buffer.concat(chunks).toString(),
+        transferEncoding: req.headers["transfer-encoding"],
+        contentLength: req.headers["content-length"],
+      });
+      res.end("ok");
+    });
+  });
+  const key = await readFile(new URL("./fixtures/test-key.pem", import.meta.url));
+  const cert = await readFile(new URL("./fixtures/test-cert.pem", import.meta.url));
+  const app = new HttpApplication({ onError: () => {} });
+  app.use(proxyTo(upstream.url));
+  const server = await app.listenHttp2Tls({ host: "127.0.0.1", port: 0, key, cert });
+  const session = openHttp2(server.address().port);
+  t.after(async () => { session.destroy(); await app.close(); });
+  await once(session, "connect");
+
+  for (const contentLength of [undefined, "5"]) {
+    const status = await new Promise((resolve, reject) => {
+      const stream = session.request({
+        ":method": "POST",
+        ":path": "/",
+        ...(contentLength === undefined ? {} : { "content-length": contentLength }),
+      }, { endStream: false });
+      let responseStatus;
+      stream.once("response", (headers) => { responseStatus = headers[":status"]; });
+      stream.on("data", () => {});
+      stream.once("end", () => resolve(responseStatus));
+      stream.once("error", reject);
+      stream.end("hello");
+    });
+    assert.equal(status, 200);
+  }
+  const empty = await h2Request(session, { ":method": "GET", ":path": "/" });
+  assert.equal(empty.status, 200);
+  assert.deepEqual(received, [
+    { body: "hello", transferEncoding: "chunked", contentLength: undefined },
+    { body: "hello", transferEncoding: undefined, contentLength: "5" },
+    { body: "", transferEncoding: undefined, contentLength: undefined },
+  ]);
 });
 
 test("preserveHost, forwardedHeaders, URL targets, and connection-nominated headers", async (t) => {

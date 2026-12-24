@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { HttpApplication } from "../dist/index.js";
 import { HttpError } from "../dist/errors.js";
-import { HttpRouter } from "../dist/router.js";
+import { HttpRouter, RouteMiddlewareGroup } from "../dist/router.js";
+import { closeApp, listen, request, text } from "./helpers.mjs";
 
 function context(method, pathname, additionalMethods = []) {
   const result = { method, url: new URL(`http://example.test${pathname}`), params: {}, statusCode: 200, headers: {}, body: undefined };
@@ -61,4 +63,56 @@ test("router validates paths and turns malformed request paths into HTTP errors"
   assert.equal(root.body, "root");
   const malformed = context("GET", "/bad%path");
   await assert.rejects(router.dispatch(malformed), (error) => error instanceof HttpError && error.statusCode === 400);
+});
+
+test("indexed routes preserve order, middleware boundaries, and method negotiation", async (t) => {
+  const app = new HttpApplication({ onError: () => {} });
+  closeApp(t, app);
+  const events = [];
+  app.use(async (context, next) => {
+    events.push("before");
+    if (context.url.pathname === "/alias") context.url.pathname = "/users/special";
+    await next();
+    events.push("after");
+  });
+  app.get("/users/:id", (context) => context.text(`parameter ${context.params.id}`));
+  app.get("/users/special", (context) => context.text("literal"));
+  app.get("/caf%C3%A9/", (context) => context.text("café"));
+  app.all("/head", (context) => context.text("all"));
+  app.head("/head", (context) => context.header("x-route", "head").end());
+  app.use(async (_context, next) => { events.push("middle"); await next(); });
+  app.post("/users/special", (context) => context.text("posted"));
+  app.get("/files/*", (context) => context.text(context.params.wildcard));
+  const server = await listen(app);
+  const port = server.address().port;
+
+  assert.equal(text(await request(port, { path: "/alias" })), "parameter special");
+  assert.deepEqual(events.splice(0), ["before", "after"]);
+  assert.equal(text(await request(port, { path: "/caf%C3%A9" })), "café");
+  assert.deepEqual(events.splice(0), ["before", "after"]);
+  assert.equal(text(await request(port, { path: "/users/special", method: "POST" })), "posted");
+  assert.deepEqual(events.splice(0), ["before", "middle", "after"]);
+  assert.equal(text(await request(port, { path: "/files/a/b" })), "a/b");
+  assert.deepEqual(events.splice(0), ["before", "middle", "after"]);
+  const head = await request(port, { path: "/head", method: "HEAD" });
+  assert.equal(head.headers["x-route"], "head");
+  const options = await request(port, { path: "/users/special", method: "OPTIONS" });
+  assert.equal(options.status, 204);
+  assert.match(options.headers.allow, /GET/);
+  assert.match(options.headers.allow, /POST/);
+});
+
+test("route group snapshots keep their registration boundary", async () => {
+  const group = new RouteMiddlewareGroup();
+  const calls = [];
+  const middleware = (literalPath, name) => Object.assign(async (_context, next) => {
+    calls.push(name);
+    await next();
+  }, { literalPath });
+  group.add(middleware("/path", "first"));
+  const snapshot = group.snapshot();
+  group.add(middleware("/path", "later"));
+  const context = { url: new URL("http://example.test/path"), isOptionsStar: false };
+  await snapshot(context, async () => { calls.push("next"); });
+  assert.deepEqual(calls, ["first", "next"]);
 });

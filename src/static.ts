@@ -20,6 +20,7 @@ import { compareNormalizedDecimalStrings, normalizeDecimalString } from "./valid
 
 const STATIC_READ_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
 const MAX_STRONG_ENTITY_TAG_CACHE_ENTRIES = 256;
+const MAX_STRONG_ETAG_CHUNK_BYTES = 256 * 1024;
 
 const mimeTypes: Readonly<Record<string, string>> = Object.freeze({
   ".avif": "image/avif",
@@ -419,15 +420,17 @@ export function serveStatic(rootDirectory: string, options: StaticOptions = {}):
         context.end();
         return;
       }
-      if (etagMode === "sha256") {
-        context.signal.throwIfAborted();
-        await assertStrongEntityTagSnapshot(selectedFile);
-        context.signal.throwIfAborted();
-      }
       const streamOptions = byteRange === undefined
         ? { start: 0, end: representationInfo.size - 1 }
         : { start: byteRange.start, end: byteRange.end };
-      const fileStream = selectedFile.handle.createReadStream({ ...streamOptions, autoClose: false });
+      const streamSize = streamOptions.end - streamOptions.start + 1;
+      const fileStream = selectedFile.handle.createReadStream({
+        ...streamOptions,
+        autoClose: false,
+        ...(etagMode === "sha256" ? {
+          highWaterMark: Math.min(MAX_STRONG_ETAG_CHUNK_BYTES, Math.max(64 * 1024, streamSize)),
+        } : {}),
+      });
       stream = fileStream;
       await context.sendStream(
         etagMode === "sha256"

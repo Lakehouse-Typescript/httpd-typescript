@@ -1,3 +1,4 @@
+import { logHttpError } from "./error-log.js";
 import { createServer, Server, STATUS_CODES } from "node:http";
 import type { ServerOptions } from "node:http";
 import { createServer as createHttpsServer, Server as HttpsServer } from "node:https";
@@ -14,7 +15,7 @@ import type { Duplex } from "node:stream";
 import { TLSSocket } from "node:tls";
 import { HttpContext } from "./context.js";
 import { HttpError } from "./errors.js";
-import { HttpRouter, wasRouteHandlerInvoked } from "./router.js";
+import { HttpRouter, RouteMiddlewareGroup, wasRouteHandlerInvoked } from "./router.js";
 import { hasForbiddenHostnameCharacters, validateTimeoutMs } from "./validation.js";
 import type {
   HttpApplicationOptions,
@@ -43,6 +44,7 @@ const URI_QUERY_CHARACTERS = /^[A-Za-z0-9._~!$&'()*+,;=:@%\/?-]*$/;
 export class HttpApplication {
   #router = new HttpRouter();
   #middleware: HttpMiddleware[] = [];
+  #routeGroup: RouteMiddlewareGroup | undefined;
   #servers = new Set<HttpServer>();
   #startingListeners = new Set<Promise<void>>();
   #sockets = new Set<Duplex>();
@@ -64,7 +66,7 @@ export class HttpApplication {
     if (options.onRequestComplete !== undefined && typeof options.onRequestComplete !== "function") {
       throw new TypeError("onRequestComplete must be a function");
     }
-    this.#onError = options.onError ?? ((error) => console.error("[httpd]", error));
+    this.#onError = options.onError ?? ((error) => logHttpError("request failed", error));
     this.#onRequestComplete = options.onRequestComplete ?? (() => {});
   }
 
@@ -72,12 +74,21 @@ export class HttpApplication {
     if (typeof middleware !== "function") {
       throw new TypeError("middleware must be a function");
     }
+    this.#routeGroup = undefined;
     this.#middleware.push(middleware);
     return this;
   }
 
   route<Path extends string>(method: HttpMethod, path: Path, handler: HttpHandler<RouteParams<Path>>): this {
-    this.#middleware.push(this.#router.add(method, path, handler));
+    const middleware = this.#router.add(method, path, handler);
+    if (this.#routeGroup === undefined) {
+      this.#routeGroup = new RouteMiddlewareGroup();
+      this.#routeGroup.add(middleware);
+      this.#middleware.push(this.#routeGroup.snapshot());
+    } else {
+      this.#routeGroup.add(middleware);
+      this.#middleware[this.#middleware.length - 1] = this.#routeGroup.snapshot();
+    }
     return this;
   }
 
@@ -798,10 +809,10 @@ export class HttpApplication {
     try {
       const result = this.#onError(error, context);
       void Promise.resolve(result).catch((handlerError: unknown) => {
-        console.error("[httpd] error handler failed", handlerError);
+        logHttpError("error handler failed", handlerError);
       });
     } catch (handlerError) {
-      console.error("[httpd] error handler failed", handlerError);
+      logHttpError("error handler failed", handlerError);
     }
   }
 }

@@ -11,6 +11,8 @@ A typed HTTP server for Node.js. Build routes, serve static files, proxy request
 - The package uses ESM.
 - TypeScript projects need `@types/node` 22.20.8 or newer. npm 7 and later installs the declared peer dependency automatically.
 
+CommonJS callers can use `require()` with Node.js 22.12 or newer. Earlier Node.js 22 releases can load the package with `import()`. See [Node.js module interoperability](https://nodejs.org/api/modules.html#loading-ecmascript-modules-using-require).
+
 For TypeScript with `NodeNext`, set `"type": "module"` in your `package.json` and use `"module": "NodeNext"` with `"moduleResolution": "NodeNext"`.
 
 ## Install
@@ -48,7 +50,7 @@ Route parameters are inferred from literal paths. Request contexts include typed
 npx httpd --root ./public --host 127.0.0.1 --port 8080
 ```
 
-The CLI serves the current directory on port 8080 by default. Add `--list-directories` to show a browser index for folders without an `index.html` file. Use `npx httpd --help` to see every option.
+The CLI serves the current directory on port 8080 by default. Add `--list-directories` to show a browser index for folders without an `index.html` file. Use `npx httpd --help` to see every option and `npx httpd --version` to print the installed version.
 
 ## Proxy requests
 

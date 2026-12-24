@@ -11,7 +11,9 @@ app.use(proxyTo("https://api.example.com/v1", { timeoutMs: 15_000 }));
 await app.listen({ host: "127.0.0.1", port: 8080 });
 ```
 
-The configured target path remains a prefix. httpd appends the incoming path and query without URL normalization. Request and response bodies stream between servers, completed upstream connections are reused, and hop-by-hop headers are removed.
+The configured target path remains a prefix. httpd appends the incoming path, applies URL dot-segment normalization, and forwards the query. Requests that resolve outside the prefix receive `400 Bad Request`. Request and response bodies stream between servers, completed upstream connections are reused, and hop-by-hop headers are removed.
+
+For upstream applications that perform additional path decoding, apply the same prefix boundary after decoding there as well.
 
 ## Options
 
@@ -43,6 +45,8 @@ npx httpd --root ./public --proxy https://api.example.com --port 8080
 ```
 
 ## HTTP behavior
+
+The proxy frames streamed request bodies for the upstream connection. It supports `chunked` transfer coding and forwards known content lengths. Other transfer codings receive `501 Not Implemented`.
 
 The proxy appends its `Via` entry to forwarded requests and responses. It forwards upstream `102 Processing` and `103 Early Hints` responses when the downstream protocol supports them, and relays upstream `100 Continue` responses for HTTP/1 requests.
 

@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+
+test("CLI prints the installed package version", async () => {
+  const metadata = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const cliPath = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  for (const option of ["--version", "-v"]) {
+    const result = spawnSync(process.execPath, [cliPath, option], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `${metadata.version}\n`);
+  }
+});
 
 test("CLI entry point prints concise errors for invalid command lines", async () => {
   const previousArgv = process.argv;

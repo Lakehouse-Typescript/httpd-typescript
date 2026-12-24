@@ -1,5 +1,6 @@
 import { request as httpRequest } from "node:http";
 import type {
+  ClientRequest,
   InformationEvent,
   IncomingHttpHeaders,
   IncomingMessage,
@@ -8,7 +9,7 @@ import type {
 } from "node:http";
 import type { Http2ServerResponse } from "node:http2";
 import { request as httpsRequest } from "node:https";
-import { Writable } from "node:stream";
+import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { TLSSocket } from "node:tls";
 import type { HttpContext } from "./context.js";
@@ -90,9 +91,8 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
       return;
     }
 
-    const upstreamUrl = new URL(baseUrl.href);
-
-    const headers = requestHeaders(context, preserveHost, viaPseudonym);
+    const headers = requestHeaders(context, preserveHost, viaPseudonym, connectionTokens);
+    const contentLength = setRequestFraming(context, headers, connectionTokens);
     if (maxForwards !== undefined && !connectionTokens.has("max-forwards")) {
       headers["max-forwards"] = maxForwards.value;
     }
@@ -118,9 +118,22 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
         ? "*"
         : proxyRequestPath(basePath, getRequestPathAndSearch(context)),
     };
-    const upstreamRequest = upstreamUrl.protocol === "https:"
-      ? httpsRequest(upstreamUrl, upstreamRequestOptions)
-      : httpRequest(upstreamUrl, upstreamRequestOptions);
+    const upstreamRequest = baseUrl.protocol === "https:"
+      ? httpsRequest(baseUrl, upstreamRequestOptions)
+      : httpRequest(baseUrl, upstreamRequestOptions);
+    let bodyTransform: Transform | undefined;
+    if (context.request.httpVersion === "2.0") {
+      if (contentLength !== undefined) {
+        bodyTransform = guardRequestLength(contentLength);
+      } else if (headers["transfer-encoding"] === undefined) {
+        bodyTransform = frameUnknownRequestLength(upstreamRequest);
+      }
+    }
+    let invalidRequestLength = false;
+    bodyTransform?.once("error", (error: Error) => {
+      invalidRequestLength = contentLength !== undefined;
+      upstreamRequest.destroy(error);
+    });
     let timedOut = false;
     let responseCompleted = false;
     let upstreamResponseReceived = false;
@@ -172,6 +185,8 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
     context.signal.addEventListener("abort", onAbort, { once: true });
     if (context.signal.aborted) {
       onAbort();
+    } else if (bodyTransform !== undefined) {
+      context.request.pipe(bodyTransform).pipe(upstreamRequest);
     } else {
       context.request.pipe(upstreamRequest);
     }
@@ -184,8 +199,9 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
       if (upstreamResponse.statusMessage !== undefined && context.request.httpVersion !== "2.0") {
         (context.response as ServerResponse).statusMessage = upstreamResponse.statusMessage;
       }
+      const responseConnectionTokens = getConnectionTokens(upstreamResponse.headers);
       for (const [name, value] of Object.entries(upstreamResponse.headers)) {
-        if (value === undefined || shouldStripHeader(name, upstreamResponse.headers)) {
+        if (value === undefined || shouldStripHeader(name, responseConnectionTokens)) {
           continue;
         }
         if (context.isOptionsStar && name.toLowerCase() === "allow") {
@@ -226,6 +242,9 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
       if (context.signal.aborted && (!upstreamResponseReceived || isAbortError(error))) {
         return;
       }
+      if (invalidRequestLength) {
+        throw new HttpError(400, "Request body length does not match Content-Length", { exposeMessage: true });
+      }
       throw new HttpError(
         timedOut ? 504 : 502,
         timedOut ? "Upstream request timed out" : "Upstream request failed",
@@ -234,6 +253,11 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
     } finally {
       clearConnectTimeout();
       context.signal.removeEventListener("abort", onAbort);
+      if (bodyTransform !== undefined) {
+        context.request.unpipe(bodyTransform);
+        bodyTransform.unpipe(upstreamRequest);
+        bodyTransform.destroy();
+      }
       if (!responseCompleted || !upstreamRequest.writableFinished || timedOut || context.signal.aborted) {
         upstreamRequest.destroy();
       }
@@ -241,9 +265,90 @@ export function proxyTo(target: string | URL, options: ProxyOptions = {}): HttpM
   };
 }
 
-function requestHeaders(context: HttpContext, preserveHost: boolean, viaPseudonym: string): OutgoingHttpHeaders {
-  const connectionTokens = getConnectionTokens(context.headers);
-  const headers = copyHeaders(context.headers, preserveHost);
+function setRequestFraming(
+  context: HttpContext,
+  headers: OutgoingHttpHeaders,
+  connectionTokens: ReadonlySet<string>,
+): bigint | undefined {
+  const transferEncoding = context.headers["transfer-encoding"];
+  const contentLength = context.headers["content-length"];
+  // The upstream hop gets framing for the decoded request stream.
+  delete headers["content-length"];
+
+  if (transferEncoding !== undefined) {
+    if (contentLength !== undefined || context.request.httpVersion === "2.0") {
+      throw new HttpError(400, "Invalid request framing", { exposeMessage: true });
+    }
+    if (transferEncoding.trim().toLowerCase() !== "chunked") {
+      throw new HttpError(501, "Unsupported request transfer coding", { exposeMessage: true });
+    }
+    headers["transfer-encoding"] = "chunked";
+    return undefined;
+  }
+
+  if (contentLength !== undefined) {
+    if (typeof contentLength !== "string" || !/^\d+$/.test(contentLength)) {
+      throw new HttpError(400, "Invalid Content-Length", { exposeMessage: true });
+    }
+    if (connectionTokens.has("content-length")) {
+      headers["transfer-encoding"] = "chunked";
+      return undefined;
+    }
+    const length = BigInt(contentLength);
+    headers["content-length"] = length.toString();
+    return length;
+  }
+
+  if (context.request.httpVersion === "2.0" && headers.expect !== undefined) {
+    headers["transfer-encoding"] = "chunked";
+  }
+  return undefined;
+}
+
+function frameUnknownRequestLength(request: ClientRequest): Transform {
+  // Empty HTTP/2 requests can remain bodyless on the upstream connection.
+  let framed = false;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      if (!framed) {
+        try {
+          request.setHeader("transfer-encoding", "chunked");
+          framed = true;
+        } catch (error) {
+          callback(error instanceof Error ? error : new Error(String(error)));
+          return;
+        }
+      }
+      callback(null, chunk);
+    },
+  });
+}
+
+function guardRequestLength(expected: bigint): Transform {
+  let received = 0n;
+  const mismatch = (): Error => new Error("Request body length does not match Content-Length");
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      received += BigInt(chunk.length);
+      if (received > expected) {
+        callback(mismatch());
+        return;
+      }
+      callback(null, chunk);
+    },
+    flush(callback) {
+      callback(received === expected ? undefined : mismatch());
+    },
+  });
+}
+
+function requestHeaders(
+  context: HttpContext,
+  preserveHost: boolean,
+  viaPseudonym: string,
+  connectionTokens: ReadonlySet<string>,
+): OutgoingHttpHeaders {
+  const headers = copyHeaders(context.headers, preserveHost, connectionTokens);
   if (context.request.httpVersion !== "2.0" && isContinueExpectation(context.headers.expect)) {
     delete headers.expect;
   }
@@ -292,13 +397,14 @@ function forwardInformation(
   }
 
   const headers = Object.create(null) as Record<string, string | string[]>;
+  const connectionTokens = getConnectionTokens(information.headers);
   for (const [name, value] of Object.entries(information.headers)) {
     const key = name.toLowerCase();
     if (
       value === undefined
       || key.startsWith(":")
       || key === "content-length"
-      || shouldStripHeader(key, information.headers)
+      || shouldStripHeader(key, connectionTokens)
     ) {
       continue;
     }
@@ -307,7 +413,10 @@ function forwardInformation(
   headers.via = appendViaHeader(headers.via, information.httpVersion, viaPseudonym);
   if (context.request.httpVersion === "2.0") {
     const response = context.response as Http2ServerResponse;
-    response.stream.additionalHeaders({ ":status": information.statusCode, ...headers });
+    const stream = response.stream;
+    if (stream && !stream.destroyed && !stream.closed) {
+      stream.additionalHeaders({ ":status": information.statusCode, ...headers });
+    }
     return;
   }
 
@@ -372,9 +481,12 @@ function isContinueExpectation(value: string | readonly string[] | undefined): b
   return values.length > 0 && values.every((entry) => entry.trim().toLowerCase() === "100-continue");
 }
 
-function copyHeaders(headers: IncomingHttpHeaders, preserveHost: boolean): OutgoingHttpHeaders {
+function copyHeaders(
+  headers: IncomingHttpHeaders,
+  preserveHost: boolean,
+  connectionTokens: ReadonlySet<string>,
+): OutgoingHttpHeaders {
   const output = Object.create(null) as OutgoingHttpHeaders;
-  const connectionTokens = getConnectionTokens(headers);
   for (const [name, value] of Object.entries(headers)) {
     const key = name.toLowerCase();
     if (
@@ -393,12 +505,12 @@ function copyHeaders(headers: IncomingHttpHeaders, preserveHost: boolean): Outgo
   return output;
 }
 
-function shouldStripHeader(name: string, headers: IncomingHttpHeaders): boolean {
+function shouldStripHeader(name: string, connectionTokens: ReadonlySet<string>): boolean {
   const key = name.toLowerCase();
-  return HOP_BY_HOP_HEADERS.has(key) || getConnectionTokens(headers).has(key);
+  return HOP_BY_HOP_HEADERS.has(key) || connectionTokens.has(key);
 }
 
-function getConnectionTokens(headers: IncomingHttpHeaders): Set<string> {
+function getConnectionTokens(headers: IncomingHttpHeaders): ReadonlySet<string> {
   const tokens = new Set<string>();
   const connection = headers.connection;
   if (connection !== undefined) {

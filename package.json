@@ -47,15 +47,15 @@
     },
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./static": {
       "types": "./dist/static.d.ts",
-      "import": "./dist/static.js"
+      "default": "./dist/static.js"
     },
     "./proxy": {
       "types": "./dist/proxy.d.ts",
-      "import": "./dist/proxy.js"
+      "default": "./dist/proxy.js"
     }
   },
   "scripts": {

@@ -14,6 +14,87 @@ type PathMatch = Readonly<{
   params: Readonly<Record<string, string>>;
 }>;
 
+type RouteMiddleware = HttpMiddleware & Readonly<{ literalPath: string | undefined }>;
+
+type IndexedValue<T> = Readonly<{ index: number; value: T }>;
+
+class RouteIndex<T> {
+  #literals = new Map<string, IndexedValue<T>[]>();
+  #patterns: IndexedValue<T>[] = [];
+  #size = 0;
+
+  get size(): number {
+    return this.#size;
+  }
+
+  add(literalPath: string | undefined, value: T): void {
+    const entry = { index: this.#size++, value };
+    if (literalPath === undefined) {
+      this.#patterns.push(entry);
+      return;
+    }
+    const entries = this.#literals.get(literalPath);
+    if (entries === undefined) {
+      this.#literals.set(literalPath, [entry]);
+    } else {
+      entries.push(entry);
+    }
+  }
+
+  *candidates(pathname: string, limit = this.#size): Generator<T> {
+    const key = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+    const literals = this.#literals.get(key) ?? [];
+    let literalIndex = 0;
+    let patternIndex = 0;
+    // Merge in registration order so parameter routes keep their precedence.
+    for (;;) {
+      const literal = literals[literalIndex];
+      const pattern = this.#patterns[patternIndex];
+      const entry = literal !== undefined && (pattern === undefined || literal.index < pattern.index)
+        ? literal
+        : pattern;
+      if (entry === undefined || entry.index >= limit) {
+        return;
+      }
+      if (entry === literal) {
+        literalIndex += 1;
+      } else {
+        patternIndex += 1;
+      }
+      yield entry.value;
+    }
+  }
+}
+
+export class RouteMiddlewareGroup {
+  #routes = new RouteIndex<RouteMiddleware>();
+
+  add(middleware: RouteMiddleware): void {
+    this.#routes.add(middleware.literalPath, middleware);
+  }
+
+  snapshot(): HttpMiddleware {
+    // Requests retain the registration boundary captured with their middleware list.
+    const limit = this.#routes.size;
+    return async (context, next) => {
+      if (context.isOptionsStar) {
+        await next();
+        return;
+      }
+      const candidates = this.#routes.candidates(normalizePathname(context.url.pathname), limit);
+      const advance = async (): Promise<void> => {
+        const candidate = candidates.next();
+        if (candidate.done) {
+          await next();
+        } else {
+          await candidate.value(context, advance);
+        }
+      };
+      await advance();
+    };
+  }
+}
+
 const invokedRouteHandlers = new WeakSet<HttpContext>();
 
 export function wasRouteHandlerInvoked(context: HttpContext): boolean {
@@ -25,6 +106,7 @@ const RECOGNIZED_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELE
 
 export class HttpRouter {
   #routes: Route[] = [];
+  #routeIndex = new RouteIndex<Route>();
   #routeVersion = 0;
   #normalizedPathnames = new WeakMap<HttpContext, Readonly<{ pathname: string; normalized: string }>>();
   #optionsMethodsCollected = new WeakMap<HttpContext, { routeVersion: number; pathname: string }>();
@@ -43,7 +125,7 @@ export class HttpRouter {
       || this.#routes.some((route) => route.method === method);
   }
 
-  add<Path extends string>(method: HttpMethod, path: Path, handler: HttpHandler<RouteParams<Path>>): HttpMiddleware {
+  add<Path extends string>(method: HttpMethod, path: Path, handler: HttpHandler<RouteParams<Path>>): RouteMiddleware {
     if (typeof method !== "string" || (method !== "*" && !METHOD_TOKEN.test(method))) {
       throw new TypeError("route method must be a valid HTTP token or *");
     }
@@ -61,8 +143,9 @@ export class HttpRouter {
       handler: handler as unknown as HttpHandler,
     };
     this.#routes.push(route);
+    this.#routeIndex.add(compiled.literalPath, route);
     this.#routeVersion += 1;
-    return async (context, next) => {
+    const middleware: HttpMiddleware = async (context, next) => {
       if (context.isOptionsStar) {
         await next();
         return;
@@ -110,6 +193,7 @@ export class HttpRouter {
       invokedRouteHandlers.add(context);
       await handler(context as unknown as HttpContext<RouteParams<Path>>);
     };
+    return Object.assign(middleware, { literalPath: compiled.literalPath });
   }
 
   async dispatch(context: HttpContext): Promise<void> {
@@ -169,7 +253,10 @@ export class HttpRouter {
 
   #matchPath(context: HttpContext): PathMatch[] {
     const matches: PathMatch[] = [];
-    for (const route of this.#routes) {
+    if (this.#routes.length === 0) {
+      return matches;
+    }
+    for (const route of this.#routeIndex.candidates(this.#normalizedPathname(context))) {
       const params = this.#matchRoute(route, context);
       if (params !== undefined) {
         matches.push({ route, params });
@@ -205,15 +292,7 @@ export class HttpRouter {
   }
 
   #matchRoute(route: Route, context: HttpContext): Readonly<Record<string, string>> | undefined {
-    const pathname = context.url.pathname;
-    const cached = this.#normalizedPathnames.get(context);
-    let normalized: string;
-    if (cached?.pathname === pathname) {
-      normalized = cached.normalized;
-    } else {
-      normalized = normalizePathname(pathname);
-      this.#normalizedPathnames.set(context, { pathname, normalized });
-    }
+    const normalized = this.#normalizedPathname(context);
     const result = route.matcher.exec(normalized);
     if (result === null) {
       return undefined;
@@ -231,6 +310,17 @@ export class HttpRouter {
     }
     return Object.freeze(params);
   }
+
+  #normalizedPathname(context: HttpContext): string {
+    const pathname = context.url.pathname;
+    const cached = this.#normalizedPathnames.get(context);
+    if (cached?.pathname === pathname) {
+      return cached.normalized;
+    }
+    const normalized = normalizePathname(pathname);
+    this.#normalizedPathnames.set(context, { pathname, normalized });
+    return normalized;
+  }
 }
 
 function normalizePathname(pathname: string): string {
@@ -241,7 +331,11 @@ function normalizePathname(pathname: string): string {
   }
 }
 
-function compilePath(path: string): Readonly<{ matcher: RegExp; parameterNames: readonly string[] }> {
+function compilePath(path: string): Readonly<{
+  matcher: RegExp;
+  parameterNames: readonly string[];
+  literalPath: string | undefined;
+}> {
   if (typeof path !== "string") {
     throw new TypeError("route path must be a string");
   }
@@ -251,7 +345,7 @@ function compilePath(path: string): Readonly<{ matcher: RegExp; parameterNames: 
 
   const normalized = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
   if (normalized === "/") {
-    return { matcher: /^\/$/, parameterNames: [] };
+    return { matcher: /^\/$/, parameterNames: [], literalPath: "/" };
   }
 
   const parameterNames: string[] = [];
@@ -293,6 +387,7 @@ function compilePath(path: string): Readonly<{ matcher: RegExp; parameterNames: 
   return {
     matcher: new RegExp(`^/${pattern}/?$`),
     parameterNames,
+    literalPath: parameterNames.length === 0 ? normalizePathname(normalized) : undefined,
   };
 }
 
