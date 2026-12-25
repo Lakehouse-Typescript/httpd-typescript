@@ -116,20 +116,23 @@ npm test
 ## Validate a bounded request body
 
 ```ts
-import { HttpApplication } from "httpd-typescript";
+import { HttpApplication, HttpError } from "httpd-typescript";
 
 const app = new HttpApplication();
-app.post("/users/:userId", async (context) => {
-  const value = await context.jsonBody<unknown>(4096);
-  if (typeof value !== "object" || value === null ||
-      !("name" in value) || typeof value.name !== "string") {
-    context.json({ error: "Expected a name string" }, 400);
-    return;
-  }
-  context.json({ id: context.params.userId, name: value.name });
+app.routeJson("POST", "/users/:userId", {
+  maxBytes: 4096,
+  decode(value) {
+    if (typeof value !== "object" || value === null ||
+        !("name" in value) || typeof value.name !== "string") {
+      throw new HttpError(400, "Expected a name string");
+    }
+    return { name: value.name.trim() };
+  },
+}, (context, user) => {
+  context.json({ id: context.params.userId, name: user.name });
 });
 ```
 
-The literal path gives `context.params.userId` its type. The check narrows
-the JSON value at runtime. A body over 4,096 bytes triggers HTTP 413.
+The literal path gives `context.params.userId` its type. The handler infers
+`user` from the decoder. Throw `HttpError` for validation failures. A body over 4,096 bytes triggers HTTP 413.
 Set `maxHeaderSize` on the listener to budget request headers separately.

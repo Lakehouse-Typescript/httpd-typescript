@@ -486,7 +486,7 @@ test("completion and error callback failures are reported after response failure
   assert.ok(reports.includes("after end"));
   assert.ok(reports.includes("after headers"));
   assert.ok(reports.includes("after destroy"));
-  assert.ok(consoleErrors.some((entry) => String(entry[0]).includes("error handler failed")));
+  assert.ok(consoleErrors.some((entry) => entry[0] === "[httpd]" && entry[1] === "error handler failed"));
 });
 
 test("listen options validate values and listener shutdown is repeatable", async (t) => {
@@ -553,4 +553,30 @@ test("middleware next stops once a response has been sent", async (t) => {
   assert.equal(text(response), "sent by middleware");
   assert.equal(laterMiddlewareCalled, false);
   assert.equal(routeCalled, false);
+});
+
+test("routeJson decodes bounded inputs before calling the typed handler", async (t) => {
+  const app = new HttpApplication();
+  closeApp(t, app);
+  let handled = 0;
+  app.routeJson("POST", "/users/:id", {
+    maxBytes: 16,
+    async decode(value) {
+      if (typeof value !== "string") throw new HttpError(400, "Expected a name");
+      return value.trim();
+    },
+  }, (context, name) => {
+    handled++;
+    context.json({ id: context.params.id, name });
+  });
+  const server = await listen(app);
+  const post = (body, type = "application/json") => request(server.address().port, {
+    path: "/users/7", method: "POST", headers: { "content-type": type }, body,
+  });
+  assert.deepEqual(JSON.parse(text(await post('" Ada "'))), { id: "7", name: "Ada" });
+  assert.equal((await post("42")).status, 400);
+  assert.equal((await post("{")).status, 400);
+  assert.equal((await post("x".repeat(17))).status, 413);
+  assert.equal((await post("42", "text/plain")).status, 415);
+  assert.equal(handled, 1);
 });

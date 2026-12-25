@@ -100,6 +100,20 @@ export class HttpApplication {
     return this.route("HEAD", path, handler);
   }
 
+  /** Parse bounded JSON, then pass the decoded value and typed route context to the handler. */
+  routeJson<Path extends string, Body>(
+    method: HttpMethod,
+    path: Path,
+    options: { decode: (value: unknown) => Body | Promise<Body>; maxBytes?: number },
+    handler: (context: HttpContext<RouteParams<Path>>, body: Body) => void | Promise<void>,
+  ): this {
+    return this.route(method, path, async (context) => {
+      const value = await context.jsonBody<unknown>(options.maxBytes);
+      const body = await options.decode(value);
+      await handler(context, body);
+    });
+  }
+
   post<Path extends string>(path: Path, handler: HttpHandler<RouteParams<Path>>): this {
     return this.route("POST", path, handler);
   }
