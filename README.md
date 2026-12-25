@@ -4,7 +4,7 @@ Node.js 22.0.0+ · [npm][lh-pkg] · [Ecosystem][lh-hub]
 
 A typed HTTP server for Node.js. Build routes, serve static files, proxy requests to upstream services, and run virtual hosts from one small API.
 
-[Quick start](#create-a-server) · [Guides](#guides) · [Development](#build-from-source) · [License](LICENSE)
+[Quick start](#create-a-server) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guides](#guides) · [Development](#build-from-source) · [License](LICENSE)
 
 
 ## Requirements
