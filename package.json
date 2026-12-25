@@ -1,7 +1,10 @@
 {
   "name": "httpd-typescript",
   "version": "0.1.0",
-  "description": "A TypeScript HTTP server for Node.js with static file serving, reverse proxying, and virtual hosts.",
+  "description": "Serve static files, proxy HTTP requests, and host multiple sites with a TypeScript server.",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/httpd-typescript/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/httpd-typescript.git"
@@ -32,7 +35,7 @@
   },
   "files": [
     "dist",
-    "src",
+    "!dist/**/*.map",
     "docs",
     "README.md",
     "LICENSE"
@@ -61,12 +64,13 @@
   "scripts": {
     "lint": "npm run lint:errors",
     "lint:errors": "node scripts/check-error-contracts.mjs",
-    "build": "tsc -p tsconfig.json && node scripts/set-bin-mode.mjs",
+    "build": "tsc -p tsconfig.json",
+    "postbuild": "node scripts/set-bin-mode.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test",
     "coverage": "npm run build && node --experimental-test-coverage --test",
     "clean": "node -e \"import('node:fs').then(({rmSync}) => rmSync('dist', {recursive: true, force: true}))\"",
-    "prepack": "npm run clean && npm run build"
+    "prepack": "npm run clean && npm run build -- --sourceMap false --declarationMap false"
   },
   "devDependencies": {
     "@babel/parser": ">=7.29.21",

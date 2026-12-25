@@ -1,5 +1,7 @@
 # httpd-typescript
 
+Node.js 22.0.0+ · [npm][lh-pkg] · [Ecosystem][lh-hub]
+
 A typed HTTP server for Node.js. Build routes, serve static files, proxy requests to upstream services, and run virtual hosts from one small API.
 
 [Quick start](#create-a-server) · [Guides](#guides) · [Development](#build-from-source) · [License](LICENSE)
@@ -107,3 +109,6 @@ npm run build
 npm run typecheck
 npm test
 ```
+
+[lh-pkg]: https://www.npmjs.com/package/httpd-typescript
+[lh-hub]: https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs
