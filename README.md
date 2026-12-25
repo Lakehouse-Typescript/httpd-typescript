@@ -112,3 +112,24 @@ npm test
 
 [lh-pkg]: https://www.npmjs.com/package/httpd-typescript
 [lh-hub]: https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs
+
+## Validate a bounded request body
+
+```ts
+import { HttpApplication } from "httpd-typescript";
+
+const app = new HttpApplication();
+app.post("/users/:userId", async (context) => {
+  const value = await context.jsonBody<unknown>(4096);
+  if (typeof value !== "object" || value === null ||
+      !("name" in value) || typeof value.name !== "string") {
+    context.json({ error: "Expected a name string" }, 400);
+    return;
+  }
+  context.json({ id: context.params.userId, name: value.name });
+});
+```
+
+The literal path gives `context.params.userId` its type. The check narrows
+the JSON value at runtime. A body over 4,096 bytes triggers HTTP 413.
+Set `maxHeaderSize` on the listener to budget request headers separately.
