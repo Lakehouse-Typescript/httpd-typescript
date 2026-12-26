@@ -1,11 +1,10 @@
-# httpd-typescript
+# HTTPD TypeScript — Web server and reverse proxy
 
-Node.js 22.0.0+ · [npm][lh-pkg] · [Ecosystem][lh-hub]
+Serve static files, route HTTP requests, and run virtual hosts in Node.js with a TypeScript web server. Use the same API to define application routes and proxy requests to upstream services.
 
-A typed HTTP server for Node.js. Build routes, serve static files, proxy requests to upstream services, and run virtual hosts from one small API.
+Node.js 22.0.0+ · [`httpd-typescript` on npm][lh-pkg] · [Ecosystem][lh-hub]
 
 [Quick start](#create-a-server) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guides](#guides) · [Development](#build-from-source) · [License](LICENSE)
-
 
 ## Requirements
 

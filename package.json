@@ -1,7 +1,7 @@
 {
   "name": "httpd-typescript",
   "version": "0.2.0",
-  "description": "Serve static files, proxy HTTP requests, and host multiple sites with a TypeScript server.",
+  "description": "Serve static files, route HTTP requests, and run virtual hosts in Node.js with a TypeScript web server.",
   "bugs": {
     "url": "https://github.com/Lakehouse-Typescript/httpd-typescript/issues"
   },
