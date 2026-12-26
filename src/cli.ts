@@ -10,6 +10,11 @@ import { proxyTo } from "./proxy.js";
 import { serveStatic } from "./static.js";
 import type { ETagMode } from "./static.js";
 
+const invokedName = process.argv[1]?.split(/[\\/]/).pop();
+const cliName = invokedName === "httpd-ts" || invokedName === "httpd-typescript"
+  ? invokedName
+  : "httpd";
+
 type CliOptions = Readonly<{
   config?: string;
   root?: string;
@@ -27,10 +32,10 @@ type CliOptions = Readonly<{
   requestClientCert: boolean;
 }>;
 
-const HELP = `httpd — serve a directory or proxy HTTP requests
+const HELP = `${cliName} — serve a directory or proxy HTTP requests
 
 Usage:
-  httpd [options]
+  ${cliName} [options]
 
 Options:
   --config <file>     JSON configuration for virtual hosts
@@ -208,7 +213,7 @@ export async function runCli(args: readonly string[]): Promise<void> {
   handleSignal = (): void => {
     void shutdown().catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`httpd: shutdown failed: ${message}\n`);
+      process.stderr.write(`${cliName}: shutdown failed: ${message}\n`);
       process.exitCode = 1;
     });
   };
@@ -351,8 +356,8 @@ if (process.argv[1] !== undefined) {
   if (invokedFile !== undefined && import.meta.url === pathToFileURL(invokedFile).href) {
     runCli(process.argv.slice(2)).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`httpd: ${message}\n`);
-      process.stderr.write("Run httpd --help for usage.\n");
+      process.stderr.write(`${cliName}: ${message}\n`);
+      process.stderr.write(`Run ${cliName} --help for usage.\n`);
       process.exitCode = 1;
     });
   }

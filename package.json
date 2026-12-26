@@ -41,7 +41,9 @@
     "LICENSE"
   ],
   "bin": {
-    "httpd": "dist/cli.js"
+    "httpd": "dist/cli.js",
+    "httpd-ts": "dist/cli.js",
+    "httpd-typescript": "dist/cli.js"
   },
   "exports": {
     "./errors": {

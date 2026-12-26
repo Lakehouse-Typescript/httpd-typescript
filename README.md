@@ -19,6 +19,8 @@ For TypeScript with `NodeNext`, set `"type": "module"` in your `package.json` an
 
 ## Install
 
+The installed command is `httpd`. Its aliases are `httpd-ts` and `httpd-typescript`.
+
 ```sh
 npm install httpd-typescript
 ```
