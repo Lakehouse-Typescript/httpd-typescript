@@ -80,7 +80,7 @@ export class HttpContext<Params = Record<string, string>> {
   #jsonBody: Promise<unknown> | undefined;
   #rawBody: Promise<Buffer> | undefined;
   #serverMethods: Set<string> | undefined;
-  #resourceMethods = new Map<string, Set<string>>();
+  #resourceMethods: Map<string, Set<string>> | undefined;
   #reportError: (error: Error) => void;
 
   constructor(
@@ -123,7 +123,7 @@ export class HttpContext<Params = Record<string, string>> {
   }
 
   get resourceAllowMethods(): readonly string[] {
-    return [...(this.#resourceMethods.get(this.url.pathname) ?? [])].sort();
+    return [...(this.#resourceMethods?.get(this.url.pathname) ?? [])].sort();
   }
 
   get resourceAllowHeader(): string {
@@ -141,6 +141,7 @@ export class HttpContext<Params = Record<string, string>> {
 
   includeResourceMethods(methods: string | readonly string[]): this {
     const pathname = this.url.pathname;
+    this.#resourceMethods ??= new Map();
     let resourceMethods = this.#resourceMethods.get(pathname);
     if (resourceMethods === undefined) {
       resourceMethods = new Set();

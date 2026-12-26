@@ -580,3 +580,20 @@ test("routeJson decodes bounded inputs before calling the typed handler", async 
   assert.equal((await post("42", "text/plain")).status, 415);
   assert.equal(handled, 1);
 });
+
+test("middleware registration only affects subsequent requests", async (t) => {
+  const app = new HttpApplication();
+  closeApp(t, app);
+  let first = true;
+  app.use(async (_context, next) => {
+    if (first) {
+      first = false;
+      app.use((context) => context.text("installed"));
+    }
+    await next();
+  });
+  const server = await listen(app);
+  const port = server.address().port;
+  assert.equal((await request(port, { path: "/later" })).status, 404);
+  assert.equal(text(await request(port, { path: "/later" })), "installed");
+});

@@ -44,6 +44,7 @@ const URI_QUERY_CHARACTERS = /^[A-Za-z0-9._~!$&'()*+,;=:@%\/?-]*$/;
 export class HttpApplication {
   #router = new HttpRouter();
   #middleware: HttpMiddleware[] = [];
+  #middlewareSnapshot: readonly HttpMiddleware[] | undefined;
   #routeGroup: RouteMiddlewareGroup | undefined;
   #servers = new Set<HttpServer>();
   #startingListeners = new Set<Promise<void>>();
@@ -54,7 +55,7 @@ export class HttpApplication {
   #closeCallsInProgress = 0;
   #http2Sessions = new Map<Http2SecureServer, Set<ServerHttp2Session>>();
   #onError: (error: Error, context?: HttpContext) => void | Promise<void>;
-  #onRequestComplete: (entry: HttpRequestLogEntry) => void | Promise<void>;
+  #onRequestComplete: ((entry: HttpRequestLogEntry) => void | Promise<void>) | undefined;
 
   constructor(options: HttpApplicationOptions = {}) {
     if (options === null || typeof options !== "object" || Array.isArray(options)) {
@@ -67,7 +68,7 @@ export class HttpApplication {
       throw new TypeError("onRequestComplete must be a function");
     }
     this.#onError = options.onError ?? ((error) => logHttpError("request failed", error));
-    this.#onRequestComplete = options.onRequestComplete ?? (() => {});
+    this.#onRequestComplete = options.onRequestComplete;
   }
 
   use(middleware: HttpMiddleware): this {
@@ -76,11 +77,13 @@ export class HttpApplication {
     }
     this.#routeGroup = undefined;
     this.#middleware.push(middleware);
+    this.#middlewareSnapshot = undefined;
     return this;
   }
 
   route<Path extends string>(method: HttpMethod, path: Path, handler: HttpHandler<RouteParams<Path>>): this {
     const middleware = this.#router.add(method, path, handler);
+    this.#middlewareSnapshot = undefined;
     if (this.#routeGroup === undefined) {
       this.#routeGroup = new RouteMiddlewareGroup();
       this.#routeGroup.add(middleware);
@@ -283,8 +286,8 @@ export class HttpApplication {
         return;
       }
       const socket = responseOrSocket as Duplex;
-      const startedAt = performance.now();
-      const remoteAddress = request.socket.remoteAddress;
+      const startedAt = this.#onRequestComplete ? performance.now() : 0;
+      const remoteAddress = this.#onRequestComplete ? request.socket.remoteAddress : undefined;
       let statusCode = 501;
       try {
         const scheme = request.socket instanceof TLSSocket ? "https:" : "http:";
@@ -439,8 +442,8 @@ export class HttpApplication {
     response: HttpResponse,
     streamTimeoutMs?: number,
   ): Promise<void> {
-    const startedAt = performance.now();
-    const remoteAddress = request.socket.remoteAddress;
+    const startedAt = this.#onRequestComplete ? performance.now() : 0;
+    const remoteAddress = this.#onRequestComplete ? request.socket.remoteAddress : undefined;
     const http1Socket = request.httpVersion === "2.0" ? undefined : request.socket as Duplex;
     if (http1Socket !== undefined) {
       let responses = this.#http1Responses.get(http1Socket);
@@ -456,7 +459,7 @@ export class HttpApplication {
     let requestAborted = false;
     let responseAborted = false;
     let timedOut = false;
-    let requestPath = requestTarget.split("?", 1)[0] ?? "/";
+    let requestPath: string | undefined;
     let completionReported = false;
     const onRequestAborted = (): void => {
       requestAborted ||= !timedOut;
@@ -477,10 +480,11 @@ export class HttpApplication {
       request.removeListener("aborted", onRequestAborted);
       response.removeListener("close", onResponseClose);
       response.removeListener("finish", onResponseFinish);
+      if (!this.#onRequestComplete) return;
       this.#reportRequestComplete(
         request,
         response,
-        requestPath,
+        requestPath ?? requestTarget.split("?", 1)[0] ?? "/",
         startedAt,
         requestAborted || responseAborted,
         remoteAddress,
@@ -653,7 +657,8 @@ export class HttpApplication {
     );
 
     try {
-      const middleware = [...this.#middleware];
+      // Registration invalidates the snapshot without changing an in-flight dispatch.
+      const middleware = this.#middlewareSnapshot ??= this.#middleware.slice();
       const dispatch = async (index: number): Promise<void> => {
         if (context.sent || controller.signal.aborted) {
           return;
@@ -804,6 +809,7 @@ export class HttpApplication {
     aborted: boolean,
     remoteAddress: string | undefined,
   ): void {
+    if (!this.#onRequestComplete) return;
     try {
       const completion = this.#onRequestComplete(Object.freeze({
         method: request.method ?? "GET",
