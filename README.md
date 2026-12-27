@@ -125,6 +125,13 @@ Start the configuration with `npx httpd --config ./httpd.json`. See the [virtual
 - [Reverse proxy](docs/reverse-proxy.md)
 - [Virtual hosts and TLS](docs/virtual-hosts.md)
 
+## Resource cleanup
+
+Use `await using` with `HttpApplication` to call `close()` on scope exit.
+
+Keep the application in scope for as long as the listeners should serve requests.
+Cleanup waits for pending listener startup.
+
 ## Build from source
 
 ```sh
