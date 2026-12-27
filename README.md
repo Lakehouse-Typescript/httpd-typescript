@@ -26,6 +26,9 @@ npm install httpd-typescript
 
 ## Create a server
 
+Save this as `server.mjs` and run `node server.mjs`. Keep the process running
+while you try the two routes below.
+
 ```ts
 import { HttpApplication } from "httpd-typescript";
 
@@ -44,6 +47,17 @@ app.get("/users/:userId", (context) => {
 
 await app.listen({ host: "127.0.0.1", port: 8080 });
 ```
+
+In a second terminal, check both a static route and a route with parameters.
+
+```sh
+curl --fail http://127.0.0.1:8080/health
+curl --fail 'http://127.0.0.1:8080/users/42?filter=active'
+```
+
+The first request returns `{"status":"ok"}`. The second returns
+`{"userId":"42","filter":"active"}`. Press Ctrl+C before starting another
+server on the same port.
 
 Route parameters are inferred from literal paths. Request contexts include typed parameters, query strings, body readers, and response helpers.
 
