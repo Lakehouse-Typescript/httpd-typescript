@@ -24,7 +24,7 @@ app.post("/search", async (context) => {
 });
 ```
 
-Request body readers accept up to 1 MiB by default. Pass a byte limit to change it. Each `bodyBytes()` call returns its own `Buffer`. Oversized uploads receive `413 Payload Too Large`; unsupported media types receive `415 Unsupported Media Type`.
+Request body readers accept up to 1 MiB by default. Pass a byte limit to change it. Each `bodyBytes()` call returns its own `Buffer`. For `413 Payload Too Large`, check the upload size against the configured limit. For `415 Unsupported Media Type`, match the request’s `Content-Type` to the reader.
 
 ## Add middleware
 
@@ -54,7 +54,7 @@ Register middleware before the routes it should wrap. A handler can send a respo
 - `context.sendStream()` checks a declared content length against the streamed byte count. Set a length with `context.header()`, `response.setHeader()`, or `response.writeHead()`.
 - For 204 and 304 responses, the helpers omit `Content-Length`; for 205, they send `Content-Length: 0`. For HEAD, they preserve the representation length when allowed.
 
-Before response headers are sent, the helpers remove `Trailer` and `Transfer-Encoding` values that do not apply to their framing. Source-stream errors and length mismatches reach `onError`. If headers are pending, httpd sends a 500 response, or 502 for an upstream proxy; after headers are sent, it closes the response stream.
+Before sending headers, the helpers keep only `Trailer` and `Transfer-Encoding` values compatible with the response framing. Source-stream errors and length mismatches reach `onError`. While headers are pending, httpd sends 500 for a local response or 502 for a proxied response. Once headers have gone out, it closes the response stream.
 
 Once headers are sent, `context.status()` and `context.header()` preserve the transmitted response.
 
@@ -62,7 +62,7 @@ Once headers are sent, `context.status()` and `context.header()` preserve the tr
 
 Registered route methods match their exact case; standard HTTP methods use uppercase names. The router uses GET as a HEAD fallback and gives explicit HEAD routes priority over matching `app.all()` routes.
 
-Register `route()` handlers for standard methods or extension tokens. `app.route("PURGE", "/cache", handler)` registers an exact extension-method route. Middleware and matching `app.all()` routes can handle extension methods. Known methods that a path does not allow receive `405 Method Not Allowed` with an `Allow` header. Static representations contribute GET, HEAD, and OPTIONS to path negotiation. Use `context.includeResourceMethods()` to add methods for a path.
+Register `route()` handlers for standard methods or extension tokens. `app.route("PURGE", "/cache", handler)` registers an exact extension-method route. Middleware and matching `app.all()` routes can handle extension methods. For a recognized method outside the path’s allowed set, the router returns `405 Method Not Allowed` and lists the available methods in `Allow`. Static representations contribute GET, HEAD, and OPTIONS to path negotiation. Use `context.includeResourceMethods()` to add methods for a path.
 
 `OPTIONS *` runs middleware without path matching and sets `context.isOptionsStar`. The default 204 response combines registered methods, static GET/HEAD support, and upstream `Allow` methods when a proxy handles the request. Use `context.includeServerMethods()` to add server-wide methods.
 
@@ -106,7 +106,9 @@ Requests that exceed the header-size limit receive `431 Request Header Fields To
 
 For HTTPS, call `app.listenTls({ port, key, cert })` with PEM contents. TLS uses version 1.2 or later by default. Call `app.listenHttp2Tls({ port, key, cert })` for HTTP/2 with HTTP/1.1 fallback.
 
-`Http2TlsListenOptions` also accepts `maxHeaderListPairs` (4–4294967295), `maxConcurrentStreams` (0–4294967295), and `streamTimeoutMs`. The stream timeout measures idle time and defaults to 300 seconds; 0 disables it. Incomplete HTTP/2 streams follow this timeout: httpd sends 408 before response headers and resets streams after a response or when a rejected request remains incomplete. After a response ends, unread request data is drained so persistent connections can be reused. `app.close()` sends GOAWAY, lets open streams finish, and stops new streams from starting.
+`Http2TlsListenOptions` also accepts `maxHeaderListPairs` (4–4294967295), `maxConcurrentStreams` (0–4294967295) and `streamTimeoutMs`. The idle timeout defaults to 300 seconds. Set it to 0 to disable it.
+
+When a request stalls, httpd sends 408 before response headers. It resets the stream after a response or if a rejected request still has outstanding data. After a response ends, httpd drains unread request data so persistent connections can be reused. `app.close()` sends GOAWAY, lets open streams finish and stops new streams from starting.
 
 Both TLS listener option types accept `requestCert`, `rejectUnauthorized`, and `ca` for mutual TLS. By default, Node uses its configured CA set, backed by the bundled Mozilla CA store. Setting `ca` defines the trusted issuer set; concatenate Node's default roots with private CAs when both are needed. Set `requestCert: true` to request client certificates. The default `rejectUnauthorized: true` verifies presented certificates against that set. Set it to false when the application applies its own policy using the TLS socket.
 

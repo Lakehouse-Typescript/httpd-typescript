@@ -4,13 +4,13 @@ Serve static files, route HTTP requests, and run virtual hosts in Node.js with a
 
 Node.js 22.0.0+ · [`httpd-typescript` on npm][lh-pkg] · [Ecosystem][lh-hub]
 
-[Quick start](#create-a-server) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guides](#guides) · [Development](#build-from-source) · [License](LICENSE)
+[Quick start](#create-a-server) · [Serve a directory](#serve-a-directory) · [Proxy requests](#proxy-requests) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guides](#guides) · [Development](#build-from-source) · [License](LICENSE)
 
 ## Requirements
 
 - Node.js 22 or newer. Use an Active or Maintenance LTS release for production.
 - The package uses ESM.
-- TypeScript projects need `@types/node` 22.20.8 or newer. npm 7 and later installs the declared peer dependency automatically.
+- TypeScript projects need `@types/node` 22.20.8 or newer. npm installs the declared peer dependency automatically from version 7 onward.
 
 CommonJS callers can use `require()` with Node.js 22.12 or newer. Earlier Node.js 22 releases can load the package with `import()`. See [Node.js module interoperability](https://nodejs.org/api/modules.html#loading-ecmascript-modules-using-require).
 
@@ -26,8 +26,8 @@ npm install httpd-typescript
 
 ## Create a server
 
-Save this as `server.mjs` and run `node server.mjs`. Keep the process running
-while you try the two routes below.
+Save the example as `server.mjs` and run `node server.mjs`. The server listens on
+`127.0.0.1:8080`. Leave it running while you check the routes in a second terminal.
 
 ```ts
 import { HttpApplication } from "httpd-typescript";
@@ -57,7 +57,7 @@ process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);
 ```
 
-In a second terminal, check both a static route and a route with parameters.
+Check the health endpoint, then pass a user ID in the path and a filter in the query string.
 
 ```sh
 curl --fail http://127.0.0.1:8080/health
