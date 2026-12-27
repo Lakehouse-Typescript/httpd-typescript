@@ -23,3 +23,4 @@ export type {
 } from "./types.js";
 export type { StaticOptions } from "./static.js";
 export type { ProxyOptions } from "./proxy.js";
+export { isHttpError } from "./errors.js";

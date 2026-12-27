@@ -178,3 +178,9 @@ app.routeJson("POST", "/users/:userId", {
 The literal path gives `context.params.userId` its type. The handler infers
 `user` from the decoder. Throw `HttpError` for validation failures. A body over 4,096 bytes triggers HTTP 413.
 Set `maxHeaderSize` on the listener to budget request headers separately.
+
+## Narrow caught errors
+
+Import `isHttpError` from `httpd-typescript` or `httpd-typescript/errors`.
+`isHttpError(error, 404)` narrows `error.statusCode` to `404`. Pass several
+values to match any of them, or just `error` to match the class.

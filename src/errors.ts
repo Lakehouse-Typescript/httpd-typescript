@@ -19,3 +19,19 @@ export class HttpError extends Error {
     this.exposeMessage = options?.exposeMessage ?? statusCode < 500;
   }
 }
+
+/** Match HttpError and optionally narrow its statusCode. */
+export function isHttpError<
+  Value extends HttpError['statusCode'],
+>(
+  error: unknown, status: Value, ...others: Value[]
+): error is HttpError & { readonly statusCode: Value };
+export function isHttpError(
+  error: unknown, ...statuses: HttpError['statusCode'][]
+): error is HttpError;
+export function isHttpError(
+  error: unknown, ...statuses: HttpError['statusCode'][]
+): error is HttpError {
+  return error instanceof HttpError &&
+    (statuses.length === 0 || statuses.includes(error.statusCode));
+}
