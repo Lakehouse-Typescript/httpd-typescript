@@ -141,6 +141,17 @@ npm run typecheck
 npm test
 ```
 
+### Check a conditional request
+
+The static file fixtures compare a normal response with HEAD metadata and
+conditional requests. They also exercise directory redirects and a document
+root that appears after startup.
+
+```sh
+npm run build
+node --test test/static.test.mjs
+```
+
 [lh-pkg]: https://www.npmjs.com/package/httpd-typescript
 [lh-hub]: https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs
 
