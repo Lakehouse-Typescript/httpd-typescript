@@ -46,6 +46,15 @@ app.get("/users/:userId", (context) => {
 });
 
 await app.listen({ host: "127.0.0.1", port: 8080 });
+
+function shutdown() {
+  app.close().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
 ```
 
 In a second terminal, check both a static route and a route with parameters.
