@@ -38,6 +38,8 @@
     "!dist/**/*.map",
     "docs",
     "README.md",
+    "FEATURES.md",
+    "GUIDE.md",
     "LICENSE"
   ],
   "bin": {

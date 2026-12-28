@@ -2,9 +2,11 @@
 
 Build HTTP routes with typed path parameters, serve static directories and proxy requests to upstream services. Use virtual hosts to serve multiple sites from one application.
 
-Node.js 22.0+ · [`httpd-typescript` on npm](https://www.npmjs.com/package/httpd-typescript) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.0+ · [`httpd-typescript` on npm](https://www.npmjs.com/package/httpd-typescript) · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
-## Create a server
+<a id="create-a-server"></a>
+
+## Quick start
 
 ```sh
 npm install httpd-typescript
