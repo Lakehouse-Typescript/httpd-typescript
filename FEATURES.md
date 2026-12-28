@@ -17,4 +17,4 @@
 - Assign separate roots, proxies and TLS certificates to virtual hosts.
 - Use HTTP/2 with HTTP/1.1 fallback, observe completed requests and shut listeners down gracefully.
 
-[Create a server](README.md#create-a-server) · [Validate a bounded request body](README.md#validate-a-bounded-request-body) · [Proxy guide](docs/reverse-proxy.md)
+[Create a server](README.md#create-a-server) · [Validate a bounded request body](GUIDE.md#validate-a-bounded-request-body) · [Proxy guide](docs/reverse-proxy.md)
