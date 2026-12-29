@@ -22,6 +22,9 @@ const STATIC_READ_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
 const MAX_STRONG_ENTITY_TAG_CACHE_ENTRIES = 256;
 const MAX_STRONG_ETAG_CHUNK_BYTES = 256 * 1024;
 
+type PendingEntityTag = Readonly<{ result: Promise<string>; owner: AbortSignal }>;
+type EntityTagCache = Map<string, string | PendingEntityTag>;
+
 const mimeTypes: Readonly<Record<string, string>> = Object.freeze({
   ".avif": "image/avif",
   ".css": "text/css; charset=utf-8",
@@ -124,7 +127,7 @@ export function serveStatic(rootDirectory: string, options: StaticOptions = {}):
 
   const configuredRoot = resolve(rootDirectory);
   let rootPromise: Promise<string> | undefined;
-  const strongEntityTagCache = cacheStrongEtags ? new Map<string, string>() : undefined;
+  const strongEntityTagCache: EntityTagCache | undefined = cacheStrongEtags ? new Map() : undefined;
   const getRoot = (): Promise<string> => {
     if (rootPromise === undefined) {
       rootPromise = staticFsCall(() => nodeRealpath(configuredRoot))
@@ -1157,19 +1160,56 @@ async function* streamWithStableSnapshot(
 async function getStrongEntityTag(
   file: OpenStaticFile | PrecompressedVariant,
   signal: AbortSignal,
-  cache: Map<string, string> | undefined,
+  cache: EntityTagCache | undefined,
 ): Promise<string> {
   signal.throwIfAborted();
-  const cacheKey = cache === undefined ? undefined : strongEntityTagCacheKey(file);
-  if (cache !== undefined && cacheKey !== undefined) {
-    const cached = cache.get(cacheKey);
-    if (cached !== undefined) {
-      cache.delete(cacheKey);
-      cache.set(cacheKey, cached);
-      return cached;
+  if (cache === undefined) return computeStrongEntityTag(file, signal);
+
+  const key = strongEntityTagCacheKey(file);
+  for (;;) {
+    const cached = cache.get(key);
+    if (cached === undefined) break;
+    cache.delete(key);
+    cache.set(key, cached);
+    if (typeof cached === "string") return cached;
+
+    // The first request owns the file handle. A cancelled waiter can close its
+    // own handle immediately. If the owner stops, one remaining reader takes over.
+    const waiter = Promise.withResolvers<string>();
+    const abort = () => waiter.reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    void cached.result.then(waiter.resolve, waiter.reject);
+    try {
+      return await waiter.promise;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!cached.owner.aborted) throw error;
+    } finally {
+      signal.removeEventListener("abort", abort);
     }
   }
 
+  const pending = { result: computeStrongEntityTag(file, signal), owner: signal };
+  cache.set(key, pending);
+  if (cache.size > MAX_STRONG_ENTITY_TAG_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  try {
+    const tag = await pending.result;
+    // A long-running read can finish after this entry was evicted and replaced.
+    if (cache.get(key) === pending) cache.set(key, tag);
+    return tag;
+  } catch (error) {
+    if (cache.get(key) === pending) cache.delete(key);
+    throw error;
+  }
+}
+
+async function computeStrongEntityTag(
+  file: OpenStaticFile | PrecompressedVariant,
+  signal: AbortSignal,
+): Promise<string> {
   await assertStrongEntityTagSnapshot(file);
   signal.throwIfAborted();
   const digestValue = await makeStrongEntityDigest(file, signal);
@@ -1177,17 +1217,7 @@ async function getStrongEntityTag(
   await assertStrongEntityTagSnapshot(file);
   signal.throwIfAborted();
   const encoding = "encoding" in file ? `${file.encoding}-` : "";
-  const entityTag = `"sha256-${encoding}${digestValue}"`;
-  if (cache !== undefined && cacheKey !== undefined) {
-    cache.set(cacheKey, entityTag);
-    if (cache.size > MAX_STRONG_ENTITY_TAG_CACHE_ENTRIES) {
-      const oldestKey = cache.keys().next().value;
-      if (oldestKey !== undefined) {
-        cache.delete(oldestKey);
-      }
-    }
-  }
-  return entityTag;
+  return `"sha256-${encoding}${digestValue}"`;
 }
 
 function strongEntityTagCacheKey(file: OpenStaticFile | PrecompressedVariant): string {

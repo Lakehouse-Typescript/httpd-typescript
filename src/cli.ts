@@ -32,7 +32,7 @@ type CliOptions = Readonly<{
   requestClientCert: boolean;
 }>;
 
-const HELP = `${cliName} — serve a directory or proxy HTTP requests
+const HELP = `${cliName}: serve a directory or proxy HTTP requests
 
 Usage:
   ${cliName} [options]
@@ -54,6 +54,9 @@ Options:
   --http2             Enable HTTP/2 with HTTP/1.1 fallback (requires TLS)
   -v, --version       Show the package version
   -h, --help          Show this help
+
+Example:
+  ${cliName} --root ./public --port 8080
 `;
 const VALUE_OPTIONS = new Set([
   "--config",

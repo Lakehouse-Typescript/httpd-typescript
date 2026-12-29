@@ -39,7 +39,9 @@ Set `precompressed: false` to serve original files directly.
 
 With `precompressed: true`, httpd negotiates adjacent `.br` and `.gz` files when the client accepts those encodings. The original file determines the content type. Validators and byte ranges use the selected representation. Single byte ranges are supported.
 
-SHA-256 ETags are the default. They provide strong validators and support range resumption through `If-Range`. Recently unchanged files reuse digests from a 256-entry cache per middleware instance. Set `cacheStrongEtags: false` to recompute each digest. Atomic file replacement works well with this cache. Strong ETags verify the opened file snapshot before each streamed chunk.
+SHA-256 ETags are the default. They provide strong validators and support range resumption through `If-Range`. Recently unchanged files reuse digests from a 256-entry cache per middleware instance. Parallel requests for the same file snapshot and encoding share one digest calculation, including the first group of range and HEAD requests. Each reader can cancel independently. If the request computing the digest stops, a waiting reader takes over with its own file handle.
+
+Set `cacheStrongEtags: false` to recompute each digest per request. Atomic file replacement works well with this cache. Strong ETags verify the opened file snapshot before each streamed chunk.
 
 Set `etagMode: "weak"` for validators based on file identity, size, and nanosecond timestamps. This mode creates validators without reading file contents. `ETagMode` is exported from `httpd-typescript` and `httpd-typescript/static`.
 

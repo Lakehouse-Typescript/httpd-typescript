@@ -725,7 +725,7 @@ test("strong ETag generation reports a file that shrinks while hashing", async (
   const handle = await openFileHandle(filePath, "r");
   const handlePrototype = Object.getPrototypeOf(handle);
   await handle.close();
-  t.mock.method(handlePrototype, "read", async function readMissingBytes(buffer) {
+  const missing = t.mock.method(handlePrototype, "read", async function readMissingBytes(buffer) {
     return { bytesRead: 0, buffer };
   });
 
@@ -733,6 +733,91 @@ test("strong ETag generation reports a file that shrinks while hashing", async (
   const response = await request(port, { path: "/changing.txt" });
   assert.equal(response.status, 500);
   assert.equal(response.headers["cache-control"], "no-store");
+  missing.mock.restore();
+  assert.equal(text(await request(port, { path: "/changing.txt" })), "present on disk");
+});
+
+test("parallel range and validation requests read a cold representation once for the ETag", async (t) => {
+  const root = await makeRoot(t);
+  const path = join(root, "receipt.json");
+  const bytes = Buffer.from(JSON.stringify({ id: "9007199254740993", note: "x".repeat(256 * 1024) }));
+  const tag = `"sha256-${createHash("sha256").update(bytes).digest("hex")}"`;
+  await writeFile(path, bytes);
+  const handle = await openFileHandle(path, "r");
+  const prototype = Object.getPrototypeOf(handle);
+  await handle.close();
+  const read = prototype.read;
+  let readBytes = 0;
+  t.mock.method(prototype, "read", async function (...args) {
+    const result = await read.apply(this, args);
+    readBytes += result.bytesRead;
+    return result;
+  });
+  const { port } = await startStatic(t, root, { etagMode: "sha256" });
+  const [head, unchanged, ...parts] = await Promise.all([
+    request(port, { method: "HEAD", path: "/receipt.json" }),
+    request(port, { method: "HEAD", path: "/receipt.json", headers: { "if-none-match": tag } }),
+    ...[0, 16, 32].map((start) => request(port, {
+      path: "/receipt.json?currency=EUR",
+      headers: { range: `bytes=${start}-${start + 15}`, "if-range": tag },
+    })),
+  ]);
+  assert.equal(head.status, 200);
+  assert.equal(unchanged.status, 304);
+  assert.equal(head.headers.etag, tag);
+  for (const [index, part] of parts.entries()) {
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.etag, tag);
+    assert.deepEqual(part.body, bytes.subarray(index * 16, index * 16 + 16));
+  }
+  // File streams may use the same read method for the three requested slices.
+  assert.ok(readBytes >= bytes.length && readBytes <= bytes.length + 48, String(readBytes));
+});
+
+test("a cancelled ETag waiter leaves independently and a live request takes over from a cancelled reader", async (t) => {
+  const root = await makeRoot(t);
+  const path = join(root, "receipt.json");
+  await writeFile(path, "receipt");
+  const handle = await openFileHandle(path, "r");
+  const prototype = Object.getPrototypeOf(handle);
+  await handle.close();
+  const read = prototype.read;
+  const reading = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  t.after(resume.resolve);
+  const reads = t.mock.method(prototype, "read", async function (...args) {
+    reading.resolve();
+    await resume.promise;
+    return read.apply(this, args);
+  });
+  const serve = serveStatic(root, { precompressed: false });
+  function start() {
+    const context = middlewareContext("/receipt.json", "HEAD");
+    const controller = new AbortController();
+    context.signal = controller.signal;
+    const waiting = Promise.withResolvers();
+    const add = context.signal.addEventListener;
+    t.mock.method(context.signal, "addEventListener", function (...args) {
+      if (args[0] === "abort") waiting.resolve();
+      return add.apply(this, args);
+    });
+    return { context, controller, waiting: waiting.promise, done: serve(context, assert.fail) };
+  }
+  const owner = start();
+  await reading.promise;
+  const leaving = start();
+  const staying = start();
+  await Promise.all([leaving.waiting, staying.waiting]);
+  leaving.controller.abort();
+  await assert.rejects(leaving.done, { name: "AbortError" });
+  owner.controller.abort();
+  resume.resolve();
+  await assert.rejects(owner.done, { name: "AbortError" });
+  await staying.done;
+  const tag = staying.context.response.getHeader("etag");
+  assert.equal(tag, `"sha256-${createHash("sha256").update("receipt").digest("hex")}"`);
+  await start().done;
+  assert.equal(reads.mock.callCount(), 2);
 });
 
 test("strong ETags reuse unchanged files and refresh after replacement", async (t) => {

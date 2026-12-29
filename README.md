@@ -1,6 +1,6 @@
-# HTTPD TypeScript — Node.js web server and reverse proxy
+# HTTPD TypeScript
 
-Build HTTP routes with typed path parameters, serve static directories and proxy requests to upstream services. Use virtual hosts to serve multiple sites from one application.
+Build a Node.js web server with typed routes, static files and a reverse proxy. Virtual hosts let one application serve several sites.
 
 Node.js 22.0+ · [`httpd-typescript` on npm](https://www.npmjs.com/package/httpd-typescript) · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
@@ -12,8 +12,7 @@ Node.js 22.0+ · [`httpd-typescript` on npm](https://www.npmjs.com/package/httpd
 npm install httpd-typescript
 ```
 
-Save the example as `server.mjs` and run `node server.mjs`. The server listens on
-`127.0.0.1:8080`. Leave it running while you check the routes in a second terminal.
+Save this as `server.mjs`. The `/health` route returns a status. The `/users/:userId` route reads an ID from the path and a filter from the query string.
 
 ```js
 import { HttpApplication } from "httpd-typescript";
@@ -43,18 +42,17 @@ process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);
 ```
 
-Check the health endpoint, then pass a user ID in the path and a filter in the query string.
+Start the server with `node server.mjs`, then try both routes from a second terminal.
 
 ```sh
 curl --fail http://127.0.0.1:8080/health
 curl --fail 'http://127.0.0.1:8080/users/42?filter=active'
 ```
 
-The first request returns `{"status":"ok"}`. The second returns
-`{"userId":"42","filter":"active"}`. Press Ctrl+C before starting another
-server on the same port.
+- `/health` returns `{"status":"ok"}`.
+- `/users/42?filter=active` returns `{"userId":"42","filter":"active"}`.
 
-Route parameters are inferred from literal paths. Request contexts include typed parameters, query strings, body readers, and response helpers.
+The literal path `/users/:userId` lets TypeScript infer `context.params.userId`. The same context provides body readers and response helpers. Press Ctrl+C in the server terminal to finish.
 
 ## Guides
 
