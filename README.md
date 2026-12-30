@@ -2,7 +2,7 @@
 
 Build a Node.js web server with typed routes, static files and a reverse proxy. Virtual hosts let one application serve several sites.
 
-Node.js 22.0+ · [`httpd-typescript` on npm](https://www.npmjs.com/package/httpd-typescript) · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.0+ · [`httpd-typescript` on npm](https://www.npmjs.com/package/httpd-typescript) · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/httpd-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 <a id="create-a-server"></a>
 
@@ -53,6 +53,12 @@ curl --fail 'http://127.0.0.1:8080/users/42?filter=active'
 - `/users/42?filter=active` returns `{"userId":"42","filter":"active"}`.
 
 The literal path `/users/:userId` lets TypeScript infer `context.params.userId`. The same context provides body readers and response helpers. Press Ctrl+C in the server terminal to finish.
+
+## Command line
+
+Use `npx httpd --help` for options and `npx httpd --version` to check the installed version.
+
+To try static files, put an `index.html` in a dedicated `public` directory and run `npx httpd --root ./public --port 8081`. Use the second port to compare the page with your application routes.
 
 ## Guides
 
