@@ -1,4 +1,4 @@
-export { HttpApplication } from "./app.js";
+export { HttpApplication, type JsonRouteOptions } from "./app.js";
 export { HttpContext } from "./context.js";
 export { HttpError } from "./errors.js";
 export type { HttpErrorOptions } from "./errors.js";

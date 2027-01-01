@@ -41,6 +41,11 @@ const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/;
 const URI_PATH_CHARACTERS = /^[A-Za-z0-9._~!$&'()*+,;=:@%\/-]*$/;
 const URI_QUERY_CHARACTERS = /^[A-Za-z0-9._~!$&'()*+,;=:@%\/?-]*$/;
 
+export interface JsonRouteOptions<Body> {
+  decode: (value: unknown) => Body | Promise<Body>;
+  maxBytes?: number;
+}
+
 export class HttpApplication {
   #router = new HttpRouter();
   #middleware: HttpMiddleware[] = [];
@@ -107,7 +112,7 @@ export class HttpApplication {
   routeJson<Path extends string, Body>(
     method: HttpMethod,
     path: Path,
-    options: { decode: (value: unknown) => Body | Promise<Body>; maxBytes?: number },
+    options: JsonRouteOptions<Body>,
     handler: (context: HttpContext<RouteParams<Path>>, body: Body) => void | Promise<void>,
   ): this {
     return this.route(method, path, async (context) => {
