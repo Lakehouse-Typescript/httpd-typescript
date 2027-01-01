@@ -1,5 +1,7 @@
 # Routes and server lifecycle
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
 This guide covers route matching, middleware, request and response handling, listener options, and graceful shutdown.
 
 ## Define routes

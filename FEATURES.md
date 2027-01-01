@@ -1,6 +1,6 @@
 # HTTPD TypeScript features
 
-[Quick start](README.md#create-a-server) · [httpd-typescript](README.md)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](GUIDE.md)
 
 ## Define routes
 

@@ -8,11 +8,13 @@ Node.js 22.0+ · [`httpd-typescript` on npm](https://www.npmjs.com/package/httpd
 
 ## Quick start
 
+Start a local HTTP server, check its health and request user `42` with a query filter.
+
 ```sh
 npm install httpd-typescript
 ```
 
-Save this as `server.mjs`. The `/health` route returns a status. The `/users/:userId` route reads an ID from the path and a filter from the query string.
+Save this as `server.mjs`. The user route reads the ID from the path and a filter from the query string.
 
 ```js
 import { HttpApplication } from "httpd-typescript";
@@ -56,13 +58,24 @@ The literal path `/users/:userId` lets TypeScript infer `context.params.userId`.
 
 ## Command line
 
-Use `npx httpd --help` for options and `npx httpd --version` to check the installed version.
+Run `npx httpd --help` to see available options. Run `npx httpd --version` to check the installed version.
 
 To try static files, put an `index.html` in a dedicated `public` directory and run `npx httpd --root ./public --port 8081`. Use the second port to compare the page with your application routes.
 
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `httpd` CLI.
+### Run the local CLI
+
+After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `httpd`.
+
+```sh
+npm run --silent cli -- --help
+npm run --silent cli -- --version
+```
+
+### Test the npm archive
+
+Pack the checkout and install the archive in a temporary project. The final command prints the version of `httpd` from that project.
 
 ```sh
 npm install

@@ -52,7 +52,7 @@ Options:
   --tls-client-ca <file> Client CA bundle (selects trusted issuers)
   --request-client-cert Require a trusted client certificate
   --http2             Enable HTTP/2 with HTTP/1.1 fallback (requires TLS)
-  -v, --version       Show the package version
+  -v, --version       Print the installed version
   -h, --help          Show this help
 
 Example:

@@ -1,6 +1,6 @@
 # HTTPD server configuration and TypeScript examples
 
-[Project overview and quick start](README.md)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Features](FEATURES.md)
 
 - [Requirements](#requirements)
 - [Serve a directory](#serve-a-directory)

@@ -1,5 +1,7 @@
 # Static files
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
 Use `serveStatic()` to serve a directory from an application. The CLI offers the same options for a standalone site.
 
 ```ts
