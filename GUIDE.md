@@ -31,7 +31,7 @@ The installed command is `httpd`. Its aliases are `httpd-ts` and `httpd-typescri
 npx httpd --root ./public --host 127.0.0.1 --port 8080
 ```
 
-The CLI serves the current directory on port 8080 by default. Add `--list-directories` to show a browser index for folders without an `index.html` file. Use `npx httpd --help` to see every option and `npx httpd --version` to print the installed version.
+The CLI serves the current directory on port 8080 by default. Add `--list-directories` to show a browser listing when `index.html` is absent. Use `npx httpd --help` to see every option and `npx httpd --version` to print the installed version.
 
 ## Proxy requests
 

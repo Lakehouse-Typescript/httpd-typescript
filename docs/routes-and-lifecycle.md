@@ -43,7 +43,7 @@ app.use(async (context, next) => {
 });
 ```
 
-Register middleware before the routes it should wrap. A handler can send a response or call `next()`. When processing ends without a response, httpd reports an application error through `onError` and sends `500 Internal Server Error`. Use `context.status(204).end()` for an intentional no-content response.
+Register middleware before the routes it should wrap. A handler can send a response or call `next()`. If processing ends before a handler sends a response, httpd reports an application error through `onError` and sends `500 Internal Server Error`. Use `context.status(204).end()` for an intentional empty response.
 
 ## Send responses
 
@@ -64,7 +64,7 @@ Registered route methods match their exact case; standard HTTP methods use upper
 
 Register `route()` handlers for standard methods or extension tokens. `app.route("PURGE", "/cache", handler)` registers an exact extension-method route. Middleware and matching `app.all()` routes can handle extension methods. For a recognized method outside the path’s allowed set, the router returns `405 Method Not Allowed` and lists the available methods in `Allow`. Static representations contribute GET, HEAD, and OPTIONS to path negotiation. Use `context.includeResourceMethods()` to add methods for a path.
 
-`OPTIONS *` runs middleware without path matching and sets `context.isOptionsStar`. The default 204 response combines registered methods, static GET/HEAD support, and upstream `Allow` methods when a proxy handles the request. Use `context.includeServerMethods()` to add server-wide methods.
+`OPTIONS *` bypasses path matching, runs middleware and sets `context.isOptionsStar`. The default 204 response combines registered methods, static GET/HEAD support, and upstream `Allow` methods when a proxy handles the request. Use `context.includeServerMethods()` to add server-wide methods.
 
 Standard CONNECT requests are checked against their authority form. A valid CONNECT request receives `501 Not Implemented`; malformed requests receive `400 Bad Request`. HTTP/1.1 protocol-upgrade requests receive `501 Not Implemented`.
 

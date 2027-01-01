@@ -28,7 +28,7 @@ Set `timeoutMs: 0` to disable both timeouts. Values range from 0 through 2147483
 
 The proxy sets `X-Forwarded-*` values from the incoming connection. With `preserveHost: true`, it retains the HTTP/1 `Host` or HTTP/2 `:authority`. When translating HTTP/2 to HTTP/1, `:authority` supplies the upstream `Host` and `X-Forwarded-Host`. HTTP/1 absolute-form requests use the request-target's authority for those forwarded host values.
 
-For HTTP/1.0 origin-form requests without `Host`, httpd omits `X-Forwarded-Host` and uses the upstream URL's host. Set `forwardedHeaders: false` to send the `Via` entry without generated `X-Forwarded-*` fields.
+When an HTTP/1.0 origin-form request omits `Host`, httpd uses the upstream URL’s host and leaves `X-Forwarded-Host` unset. Set `forwardedHeaders: false` to keep the `Via` entry and skip generation of `X-Forwarded-*` fields.
 
 ## CLI
 
@@ -50,6 +50,6 @@ The proxy frames streamed request bodies for the upstream connection. It support
 
 The proxy appends its `Via` entry to forwarded requests and responses. It forwards upstream `102 Processing` and `103 Early Hints` responses when the downstream protocol supports them, and relays upstream `100 Continue` responses for HTTP/1 requests.
 
-For forwarded TRACE and OPTIONS requests, httpd decrements `Max-Forwards`. At 0, later proxy layers skip forwarding so local middleware and routes can provide the response. HTTP/1 absolute-form `OPTIONS` requests with no path or query are forwarded as `OPTIONS *`.
+For forwarded TRACE and OPTIONS requests, httpd decrements `Max-Forwards`. At 0, later proxy layers skip forwarding so local middleware and routes can provide the response. HTTP/1 absolute-form `OPTIONS` requests with both path and query empty are forwarded as `OPTIONS *`.
 
 HTTP/1 `100-continue` expectations are accepted by the listener and removed before the body streams upstream. For HTTP/2, the listener sends `100 Continue` immediately while forwarding the expectation header upstream. Upstream `101 Switching Protocols` responses return `502 Bad Gateway` and reach `onError`.

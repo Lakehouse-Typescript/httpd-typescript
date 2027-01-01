@@ -22,7 +22,7 @@ await app.listen({ host: "127.0.0.1", port: 8080 });
 | `cacheStrongEtags` | `true` for SHA-256 | Reuse recent SHA-256 digests in a bounded per-middleware cache |
 | `dotfiles` | `"ignore"` | Choose whether to serve dotfiles |
 | `precompressed` | `true` | Negotiate adjacent Brotli and gzip files |
-| `directoryListing` | `false` | Show a browser index for folders without an index file |
+| `directoryListing` | `false` | Show a browser listing when the index file is absent |
 
 Set cache behavior per directory:
 
@@ -43,7 +43,7 @@ SHA-256 ETags are the default. They provide strong validators and support range 
 
 Set `cacheStrongEtags: false` to recompute each digest per request. Atomic file replacement works well with this cache. Strong ETags verify the opened file snapshot before each streamed chunk.
 
-Set `etagMode: "weak"` for validators based on file identity, size, and nanosecond timestamps. This mode creates validators without reading file contents. `ETagMode` is exported from `httpd-typescript` and `httpd-typescript/static`.
+Set `etagMode: "weak"` for validators based on file identity, size, and nanosecond timestamps. This mode reads only file metadata to create validators. `ETagMode` is exported from `httpd-typescript` and `httpd-typescript/static`.
 
 For GET and HEAD, static files evaluate `If-Match` and `If-Unmodified-Since` before `If-None-Match` and `If-Modified-Since`. Responses to `412 Precondition Failed` and `416 Range Not Satisfiable` use `Cache-Control: no-store`. The default cache policy is `public, max-age=0, must-revalidate`; use `maxAgeSeconds` or `cacheControl` to choose another policy.
 

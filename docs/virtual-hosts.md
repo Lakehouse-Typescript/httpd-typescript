@@ -29,15 +29,15 @@ Start the server with:
 npx httpd --config ./httpd.json
 ```
 
-The configuration file's directory is the base for document roots and TLS files. Use a final `default` site to serve requests that have no matching host or authority.
+The configuration file's directory is the base for document roots and TLS files. Use a final `default` site to serve requests whose host or authority falls outside the configured sites.
 
 ## Host matching
 
-Host names are matched without their port and without case sensitivity. A single final DNS dot matches the same site as the undotted name. Exact names take priority over wildcards; the most specific wildcard wins. A pattern such as `*.example.com` matches one subdomain label.
+Host matching ignores the port and compares names case-insensitively. A single final DNS dot matches the same site as the undotted name. Exact names take priority over wildcards; the most specific wildcard wins. A pattern such as `*.example.com` matches one subdomain label.
 
 ## HTTPS and HTTP/2
 
-Pass `--tls-cert` and `--tls-key` to serve all configured host names over HTTPS. A matched site's `tls` pair selects its certificate through SNI. For unmatched names, httpd selects the default site's certificate when configured; otherwise it uses the listener certificate. Matched sites without their own TLS pair use the listener certificate.
+Pass `--tls-cert` and `--tls-key` to serve all configured host names over HTTPS. A matched site's `tls` pair selects its certificate through SNI. For unmatched names, httpd selects the default site's certificate when configured; otherwise it uses the listener certificate. Matched sites inherit the listener certificate by default and can supply their own TLS pair.
 
 Add `--http2` to negotiate HTTP/2 with HTTP/1.1 fallback:
 
