@@ -1,4 +1,4 @@
-# HTTPD TypeScript
+# HTTPD TypeScript - Web server and reverse proxy with virtual hosts
 
 Build a Node.js web server with typed routes, static files and a reverse proxy. Virtual hosts let one application serve several sites.
 
